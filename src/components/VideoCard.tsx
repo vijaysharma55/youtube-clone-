@@ -121,6 +121,22 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           </>
         )}
 
+        {/* Uploaded Visibility / Premiere Badge */}
+        {!isHovered && (video.visibility === 'private' || video.visibility === 'unlisted' || video.isPremiere) && (
+          <div className="absolute top-2 left-2 z-10 flex items-center gap-1">
+            {video.isPremiere && (
+              <span className="px-1.5 py-0.5 rounded-[4px] bg-[#2d98e1] text-white text-[10px] font-bold uppercase tracking-wide">
+                Premiere
+              </span>
+            )}
+            {(video.visibility === 'private' || video.visibility === 'unlisted') && (
+              <span className="px-1.5 py-0.5 rounded-[4px] bg-black/80 text-white text-[10px] font-medium capitalize border border-white/15">
+                {video.visibility}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Duration / LIVE Badge */}
         <div className="absolute bottom-2 right-2 z-10">
           {video.isLive ? (

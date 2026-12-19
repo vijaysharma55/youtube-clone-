@@ -29,6 +29,7 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
   aspectRatio = '16/9'
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(performance.now());
   const thumbnailImgRef = useRef<HTMLImageElement | null>(null);
@@ -46,9 +47,50 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
 
   const ytId = getYouTubeId(video);
 
+  const isDirectVideo =
+    !ytId &&
+    Boolean(
+      video.isLocalUpload ||
+        video.videoUrl?.startsWith('blob:') ||
+        video.videoUrl?.startsWith('data:video/') ||
+        /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(video.videoUrl || '')
+    );
+
+  // Sync play/pause for direct HTML5 video
+  useEffect(() => {
+    if (!isDirectVideo) return;
+    const el = videoRef.current;
+    if (!el) return;
+    if (isPlaying) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [isDirectVideo, isPlaying, video.videoUrl]);
+
+  // Sync volume, mute, and playback rate for direct HTML5 video
+  useEffect(() => {
+    if (!isDirectVideo) return;
+    const el = videoRef.current;
+    if (!el) return;
+    el.volume = Math.max(0, Math.min(1, volume));
+    el.muted = isMuted;
+    el.playbackRate = playbackSpeed;
+  }, [isDirectVideo, volume, isMuted, playbackSpeed]);
+
+  // Sync manual seeks from progress bar / chapters
+  useEffect(() => {
+    if (!isDirectVideo) return;
+    const el = videoRef.current;
+    if (!el || !Number.isFinite(currentTime)) return;
+    if (Math.abs(el.currentTime - currentTime) > 1.25) {
+      el.currentTime = Math.max(0, Math.min(currentTime, el.duration || currentTime));
+    }
+  }, [isDirectVideo, currentTime]);
+
   // Load thumbnail image for canvas fallback
   useEffect(() => {
-    if (ytId) return;
+    if (ytId || isDirectVideo) return;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.src = video.thumbnail;
@@ -60,11 +102,11 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
       thumbnailImgRef.current = null;
       setImageLoaded(true);
     };
-  }, [video.thumbnail, ytId]);
+  }, [video.thumbnail, ytId, isDirectVideo]);
 
   // Main 60fps Canvas Render Loop (Fallback)
   useEffect(() => {
-    if (ytId) return;
+    if (ytId || isDirectVideo) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -143,7 +185,7 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [isPlaying, playbackSpeed, duration, video, onEnded, onTimeUpdate, aspectRatio, ytId, currentTime]);
+  }, [isPlaying, playbackSpeed, duration, video, onEnded, onTimeUpdate, aspectRatio, ytId, isDirectVideo, currentTime]);
 
   // If YouTube Video ID exists, render authentic YouTube Embed Player
   if (ytId) {
@@ -155,6 +197,35 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
           className="w-full h-full border-0 absolute inset-0 z-10"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
+        />
+      </div>
+    );
+  }
+
+  // Real HTML5 Video Player for Uploaded Local Videos / Direct Media Files
+  if (isDirectVideo) {
+    return (
+      <div
+        onClick={onClick}
+        className="relative w-full h-full flex items-center justify-center bg-black cursor-pointer overflow-hidden"
+      >
+        <video
+          ref={videoRef}
+          src={video.videoUrl}
+          poster={video.thumbnail}
+          playsInline
+          onLoadedMetadata={(e) => {
+            const el = e.currentTarget;
+            if (el.duration && Number.isFinite(el.duration)) {
+              onTimeUpdate(el.currentTime, el.duration);
+            }
+          }}
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget;
+            onTimeUpdate(el.currentTime, el.duration || duration);
+          }}
+          onEnded={onEnded}
+          className="w-full h-full object-contain bg-black"
         />
       </div>
     );

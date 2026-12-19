@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -9,10 +9,21 @@ import { ShortsViewer } from './components/ShortsViewer';
 import { WatchView } from './components/WatchView';
 import { LibraryView } from './components/LibraryView';
 import { TrendingView } from './components/TrendingView';
+import { SettingsView } from './components/SettingsView';
 import { DesignSystemModal } from './components/DesignSystemModal';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
+import { UploadVideoModal } from './components/UploadVideoModal';
+import { GoLiveModal } from './components/GoLiveModal';
 import { MiniPlayer } from './components/MiniPlayer';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { MOCK_VIDEOS, MOCK_SHORTS, Video, Short } from './data/mockData';
+import {
+  YouTubeSettings,
+  SettingsSection,
+  loadSettings,
+  SETTINGS_STORAGE_KEY,
+  getActiveAccount
+} from './types/settings';
 
 export default function App() {
   useKeyboardShortcuts({
@@ -34,15 +45,110 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isDesignSystemOpen, setIsDesignSystemOpen] = useState<boolean>(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [isUploadOpen, setIsUploadOpen] = useState<boolean>(false);
+  const [isGoLiveOpen, setIsGoLiveOpen] = useState<boolean>(false);
 
-  // Sync document title with active video or default YouTube title
+  // User Uploaded / Live Videos (appear first in feed & remain watchable)
+  const [uploadedVideos, setUploadedVideos] = useState<Video[]>(() => {
+    try {
+      const saved = localStorage.getItem('yt_clone_uploaded_videos_v1');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved) as Video[];
+      // Skip ephemeral blob URLs across reloads to avoid broken video references
+      return Array.isArray(parsed)
+        ? parsed.filter((v) => v.videoUrl && !v.videoUrl.startsWith('blob:'))
+        : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Persisted YouTube Settings State
+  const [settings, setSettings] = useState<YouTubeSettings>(() => loadSettings());
+  const activeAccount = useMemo(() => getActiveAccount(settings), [settings]);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('account');
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+
+  // Toast Notification State
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const notify = useCallback((message: string) => {
+    setToastMessage(message);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Persist settings to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }, [settings]);
+
+  // Persist non-blob uploaded videos to localStorage
+  useEffect(() => {
+    try {
+      const persistable = uploadedVideos.filter(
+        (v) => v.videoUrl && !v.videoUrl.startsWith('blob:')
+      );
+      localStorage.setItem('yt_clone_uploaded_videos_v1', JSON.stringify(persistable));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [uploadedVideos]);
+
+  const allVideos = useMemo(() => {
+    return [...uploadedVideos, ...MOCK_VIDEOS];
+  }, [uploadedVideos]);
+
+  const handlePublishUploadedVideo = (video: Video) => {
+    setUploadedVideos((prev) => [video, ...prev.filter((v) => v.id !== video.id)]);
+  };
+
+  // Listen for OS color-scheme changes when Appearance = 'device'
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mql.addEventListener('change', handler);
+    return () => mql.removeEventListener('change', handler);
+  }, []);
+
+  const isLightTheme =
+    settings.appearance === 'light' ||
+    (settings.appearance === 'device' && !systemPrefersDark);
+
+  // Sync document title with active view
   useEffect(() => {
     if (selectedVideo) {
-      document.title = `${selectedVideo.title} - YouTube`;
+      document.title = `${selectedVideo.title} - Wetube`;
+    } else if (activeNav === 'settings') {
+      document.title = 'Settings - Wetube';
     } else {
-      document.title = '(1480) Build a Professional Landing Page with Claude AI — No Coding! - YouTube';
+      document.title = 'Wetube';
     }
-  }, [selectedVideo]);
+  }, [selectedVideo, activeNav]);
   
   // User Saved Data
   const [watchLaterList, setWatchLaterList] = useState<Video[]>([
@@ -64,13 +170,20 @@ export default function App() {
 
   // Filtered video list based on Category and Search Query
   const filteredVideos = useMemo(() => {
-    let result = MOCK_VIDEOS;
+    let result = allVideos;
 
     if (selectedCategory !== 'All') {
       if (selectedCategory === 'Watched') {
         result = result.slice(0, 3);
       } else if (selectedCategory === 'Recently uploaded') {
-        result = [...result].sort((a, b) => b.views - a.views);
+        result = [...result].sort((a, b) => {
+          const aNew = uploadedVideos.some((u) => u.id === a.id) ? 1 : 0;
+          const bNew = uploadedVideos.some((u) => u.id === b.id) ? 1 : 0;
+          if (aNew !== bNew) return bNew - aNew;
+          return b.views - a.views;
+        });
+      } else if (selectedCategory === 'Live') {
+        result = result.filter((v) => v.isLive);
       } else {
         result = result.filter(
           (v) => v.category.toLowerCase() === selectedCategory.toLowerCase()
@@ -90,7 +203,7 @@ export default function App() {
     }
 
     return result;
-  }, [selectedCategory, searchQuery]);
+  }, [allVideos, uploadedVideos, selectedCategory, searchQuery]);
 
   const handleSelectCategory = (category: string) => {
     if (category === 'Trending') {
@@ -101,11 +214,21 @@ export default function App() {
     }
   };
 
+  // Open YouTube Settings view at a specific section
+  const handleOpenSettings = (section: SettingsSection = 'account') => {
+    setSelectedVideo(null);
+    setSettingsSection(section);
+    setActiveNav('settings');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   // Navigation router
   const handleNavigate = (destination: string) => {
     setSelectedVideo(null);
     if (destination === 'shorts') {
       setSelectedShort(MOCK_SHORTS[0]);
+    } else if (destination === 'settings') {
+      handleOpenSettings('account');
     } else {
       setActiveNav(destination);
     }
@@ -130,7 +253,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0f0f0f] text-[#f1f1f1] flex flex-col font-['Roboto',sans-serif]">
+    <div
+      className={`min-h-screen bg-[#0f0f0f] text-[#f1f1f1] flex flex-col font-['Roboto',sans-serif] transition-colors ${
+        isLightTheme ? 'theme-light' : ''
+      } ${settings.advanced.highContrastFocus ? 'high-contrast-focus' : ''}`}
+    >
       {/* Top Bar matching YouTube Contract */}
       <Header
         onToggleSidebar={() => setSidebarExpanded(!sidebarExpanded)}
@@ -143,6 +270,17 @@ export default function App() {
           setSelectedCategory('All');
           setSearchQuery('');
         }}
+        onOpenSettings={handleOpenSettings}
+        onOpenShortcuts={() => setIsShortcutsOpen(true)}
+        onNavigateChannel={() => {
+          setSelectedVideo(null);
+          setActiveNav('library');
+        }}
+        onOpenUpload={() => setIsUploadOpen(true)}
+        onOpenGoLive={() => setIsGoLiveOpen(true)}
+        settings={settings}
+        onUpdateSettings={setSettings}
+        onNotify={notify}
       />
 
       <div className="flex-1 flex overflow-hidden relative">
@@ -212,10 +350,21 @@ export default function App() {
               isWatchLater={watchLaterList.some((v) => v.id === selectedVideo.id)}
               onMinimizeVideo={handleMinimizeVideo}
             />
+          ) : activeNav === 'settings' ? (
+            /* Complete YouTube Settings View */
+            <SettingsView
+              settings={settings}
+              activeSection={settingsSection}
+              onChangeSection={setSettingsSection}
+              onUpdateSettings={setSettings}
+              onBack={() => setActiveNav('home')}
+              onNotify={notify}
+              onOpenDesignSystem={() => setIsDesignSystemOpen(true)}
+            />
           ) : activeNav === 'trending' ? (
             /* Dedicated Trending View sorted by highest view count */
             <TrendingView
-              videos={MOCK_VIDEOS}
+              videos={allVideos}
               onSelectVideo={handleSelectVideo}
               onToggleWatchLater={handleToggleWatchLater}
               watchLaterVideos={watchLaterList}
@@ -298,7 +447,7 @@ export default function App() {
               watchLaterVideos={watchLaterList}
               onSelectVideo={handleSelectVideo}
               onToggleWatchLater={handleToggleWatchLater}
-              allVideos={MOCK_VIDEOS}
+              allVideos={allVideos}
             />
           )}
         </main>
@@ -318,6 +467,38 @@ export default function App() {
         onClose={() => setIsDesignSystemOpen(false)}
       />
 
+      {/* Keyboard Shortcuts Reference Modal */}
+      <KeyboardShortcutsModal
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+      />
+
+      {/* YouTube Studio Upload Video Modal */}
+      <UploadVideoModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        activeAccount={activeAccount}
+        onPublishVideo={handlePublishUploadedVideo}
+        onWatchVideo={(video) => {
+          setActiveNav('home');
+          handleSelectVideo(video);
+        }}
+        onNotify={notify}
+      />
+
+      {/* YouTube Studio Go Live Modal */}
+      <GoLiveModal
+        isOpen={isGoLiveOpen}
+        onClose={() => setIsGoLiveOpen(false)}
+        activeAccount={activeAccount}
+        onStartLive={(liveVideo) => {
+          handlePublishUploadedVideo(liveVideo);
+          setActiveNav('home');
+          handleSelectVideo(liveVideo);
+        }}
+        onNotify={notify}
+      />
+
       {/* Floating Draggable Mini-Player */}
       <AnimatePresence>
         {miniPlayerVideo && !selectedVideo && (
@@ -326,6 +507,23 @@ export default function App() {
             onExpand={handleExpandMiniPlayer}
             onClose={() => setMiniPlayerVideo(null)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Global Toast Notification */}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.18 }}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 left-6 z-[100] px-4 py-3 rounded-lg bg-black/90 text-white text-sm font-medium border border-white/10 shadow-2xl max-w-sm"
+          >
+            {toastMessage}
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

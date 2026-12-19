@@ -422,3 +422,138 @@ a:hover {
 .relative-feedback:active .ytSpecTouchFeedbackShapeFill {
   opacity: 0.15;
 }
+
+/* Optional High-Contrast Focus Rings (controlled via Advanced Settings) */
+.high-contrast-focus :focus-visible {
+  outline: 2px solid #3ea6ff !important;
+  outline-offset: 2px !important;
+}
+
+/* Light Theme (controlled via Appearance: Light / Device) */
+.theme-light {
+  background-color: #ffffff !important;
+  color: #0f0f0f !important;
+  color-scheme: light;
+}
+
+.theme-light body {
+  background-color: #ffffff;
+  color: #0f0f0f;
+}
+
+.theme-light .bg-\[\#0f0f0f\],
+.theme-light .bg-\[\#0f0f0f\]\/95,
+.theme-light .bg-\[\#0f0f0f\]\/80,
+.theme-light .bg-\[\#121212\] {
+  background-color: #ffffff !important;
+}
+
+.theme-light .bg-\[\#181818\],
+.theme-light .bg-\[\#1f1f1f\],
+.theme-light .bg-\[\#212121\],
+.theme-light .bg-\[\#212121\]\/95 {
+  background-color: #f9f9f9 !important;
+}
+
+.theme-light .bg-\[\#222222\],
+.theme-light .bg-\[\#272727\],
+.theme-light .bg-\[\#282828\] {
+  background-color: #f2f2f2 !important;
+}
+
+.theme-light .bg-\[\#303030\],
+.theme-light .bg-\[\#383838\],
+.theme-light .bg-\[\#3f3f3f\] {
+  background-color: #e5e5e5 !important;
+}
+
+.theme-light .hover\:bg-\[\#272727\]:hover,
+.theme-light .hover\:bg-\[\#272727\]\/60:hover,
+.theme-light .hover\:bg-\[\#2a2a2a\]:hover,
+.theme-light .hover\:bg-\[\#303030\]:hover,
+.theme-light .hover\:bg-\[\#383838\]:hover,
+.theme-light .hover\:bg-\[\#3f3f3f\]:hover,
+.theme-light .hover\:bg-white\/10:hover,
+.theme-light .hover\:bg-white\/5:hover {
+  background-color: #e5e5e5 !important;
+}
+
+.theme-light .bg-white\/5,
+.theme-light .bg-white\/10,
+.theme-light .bg-\[\#ffffff1a\] {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+}
+
+.theme-light .text-white,
+.theme-light .text-\[\#f1f1f1\],
+.theme-light .text-\[\#e1e1e1\],
+.theme-light h1,
+.theme-light h2,
+.theme-light h3,
+.theme-light a {
+  color: #0f0f0f !important;
+}
+
+/* Preserve white text on saturated buttons, badges, and dark media overlays */
+.theme-light .bg-\[\#ff0000\],
+.theme-light .bg-\[\#ff0000\] *,
+.theme-light .bg-\[\#e1002d\],
+.theme-light .bg-\[\#e1002d\] *,
+.theme-light .bg-\[\#cc0000\],
+.theme-light .bg-\[\#cc0000\] *,
+.theme-light .bg-\[\#2d98e1\],
+.theme-light .bg-\[\#2d98e1\] *,
+.theme-light .bg-\[\#065fd4\],
+.theme-light .bg-\[\#065fd4\] *,
+.theme-light .bg-black,
+.theme-light .bg-black\/70,
+.theme-light .bg-black\/75,
+.theme-light .bg-black\/80,
+.theme-light .bg-black\/90 {
+  color: #ffffff !important;
+}
+
+.theme-light .bg-\[\#3ea6ff\],
+.theme-light .bg-\[\#3ea6ff\] * {
+  color: #0f0f0f !important;
+}
+
+.theme-light .text-\[\#aaaaaa\],
+.theme-light .text-\[\#937776\],
+.theme-light .text-\[\#8a8a8a\],
+.theme-light .text-\[\#717171\] {
+  color: #606060 !important;
+}
+
+.theme-light .border-\[\#212121\],
+.theme-light .border-\[\#272727\],
+.theme-light .border-\[\#303030\],
+.theme-light .border-\[\#383838\],
+.theme-light .border-\[\#3f3f3f\],
+.theme-light .border-white\/10 {
+  border-color: #e5e5e5 !important;
+}
+
+.theme-light .divide-\[\#272727\] > :not(:first-child),
+.theme-light .divide-\[\#303030\] > :not(:first-child) {
+  border-color: #e5e5e5 !important;
+}
+
+.theme-light .button-primary,
+.theme-light .btn-style-2 {
+  background: rgba(0, 0, 0, 0.06);
+  color: #0f0f0f;
+}
+
+.theme-light .button-primary:hover,
+.theme-light .btn-style-2:hover {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.theme-light .input,
+.theme-light input,
+.theme-light select,
+.theme-light textarea {
+  color: #0f0f0f;
+}
+

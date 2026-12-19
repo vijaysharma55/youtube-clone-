@@ -34,7 +34,7 @@ export const DesignSystemModal: React.FC<DesignSystemModalProps> = ({ isOpen, on
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-medium text-[#f1f1f1]">
-                  Design System Inspired by (1474) YouTube
+                  Wetube Design System
                 </h2>
                 <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-[#2d98e1]/20 text-[#2d98e1] font-semibold">
                   Extracted v1.0
@@ -211,7 +211,7 @@ export const DesignSystemModal: React.FC<DesignSystemModalProps> = ({ isOpen, on
                           className="text-[#f1f1f1] font-medium"
                           style={{ fontSize: scale.size }}
                         >
-                          YouTube Design System
+                          Wetube Design System
                         </span>
                       </div>
                       <span className="text-xs text-[#937776]">{scale.usage}</span>

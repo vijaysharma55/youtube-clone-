@@ -24,6 +24,19 @@ export interface Video {
   commentsCount: number;
   tags: string[];
   isLive?: boolean;
+  isLocalUpload?: boolean;
+  visibility?: 'public' | 'unlisted' | 'private';
+  scheduledAt?: string;
+  madeForKids?: boolean;
+  playlist?: string;
+  originalFileName?: string;
+  fileSizeLabel?: string;
+  allowComments?: boolean;
+  language?: string;
+  isPremiere?: boolean;
+  hasSubtitles?: boolean;
+  hasEndScreen?: boolean;
+  hasCards?: boolean;
 }
 
 export interface Short {

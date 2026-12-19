@@ -1,8 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Menu, Search, Mic, Video, Bell, Sparkles, X, 
-  Upload, Radio, User, Settings, Check, LogOut, Bookmark, PlaySquare
+import {
+  Menu, Search, Mic, Video, Bell, Sparkles, X,
+  Upload, Radio, Settings, Check, LogOut, PlaySquare,
+  ChevronRight, ChevronLeft, Moon, Sun, Monitor, Globe,
+  MapPin, Shield, Keyboard, HelpCircle, MessageSquareWarning,
+  Users
 } from 'lucide-react';
+import {
+  YouTubeSettings,
+  SettingsSection,
+  AppearanceMode,
+  AVAILABLE_LANGUAGES,
+  AVAILABLE_LOCATIONS,
+  getActiveAccount
+} from '../types/settings';
+
+type ProfileSubmenu = 'root' | 'accounts' | 'appearance' | 'language' | 'location' | 'restricted';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -10,6 +23,14 @@ interface HeaderProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onNavigateHome: () => void;
+  onOpenSettings: (section?: SettingsSection) => void;
+  onOpenShortcuts: () => void;
+  onNavigateChannel: () => void;
+  onOpenUpload: () => void;
+  onOpenGoLive: () => void;
+  settings: YouTubeSettings;
+  onUpdateSettings: (updater: (prev: YouTubeSettings) => YouTubeSettings) => void;
+  onNotify: (message: string) => void;
   onSelectCategory?: (category: string) => void;
 }
 
@@ -18,17 +39,28 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenDesignSystem,
   searchQuery,
   onSearchChange,
-  onNavigateHome
+  onNavigateHome,
+  onOpenSettings,
+  onOpenShortcuts,
+  onNavigateChannel,
+  onOpenUpload,
+  onOpenGoLive,
+  settings,
+  onUpdateSettings,
+  onNotify
 }) => {
   const [isListening, setIsListening] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [profileSubmenu, setProfileSubmenu] = useState<ProfileSubmenu>('root');
   const [unreadNotifications, setUnreadNotifications] = useState(3);
-  
+
   const createMenuRef = useRef<HTMLDivElement>(null);
   const notifMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  const activeAccount = getActiveAccount(settings);
 
   // Close menus on outside click
   useEffect(() => {
@@ -41,22 +73,34 @@ export const Header: React.FC<HeaderProps> = ({
       }
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setShowUserMenu(false);
+        setProfileSubmenu('root');
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const closeUserMenu = () => {
+    setShowUserMenu(false);
+    setProfileSubmenu('root');
+  };
+
   const handleVoiceSearch = () => {
     setIsListening(true);
-    // Voice recognition mock with helpful preset phrases
-    const phrases = ["Design Systems", "Tailwind v4", "Synthwave 24/7", "Ray Tracing WebGL"];
+    const phrases = ['Design Systems', 'Tailwind v4', 'Synthwave 24/7', 'Ray Tracing WebGL'];
     const randomPhrase = phrases[Math.floor(Math.random() * phrases.length)];
     setTimeout(() => {
       onSearchChange(randomPhrase);
       setIsListening(false);
     }, 1500);
   };
+
+  const appearanceLabel =
+    settings.appearance === 'dark'
+      ? 'Dark'
+      : settings.appearance === 'light'
+      ? 'Light'
+      : 'Device theme';
 
   return (
     <header className="sticky top-0 z-40 h-14 bg-[#0f0f0f] border-b border-[#212121] px-4 flex items-center justify-between gap-4">
@@ -65,22 +109,24 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onToggleSidebar}
           aria-label="Toggle navigation menu"
-          className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors"
+          className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors cursor-pointer"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <button 
+        <button
           onClick={onNavigateHome}
-          className="flex items-center gap-1.5 focus:outline-none group"
+          className="flex items-center gap-1.5 focus:outline-none group cursor-pointer"
         >
           {/* YouTube red badge play icon */}
           <div className="relative flex items-center justify-center w-8 h-5.5 bg-[#ff0000] rounded-[6px] shadow-sm group-hover:scale-105 transition-transform">
             <div className="w-0 h-0 border-y-[4px] border-y-transparent border-l-[7px] border-l-white ml-0.5" />
           </div>
           <div className="flex items-center">
-            <span className="text-lg font-medium tracking-tighter text-white">YouTube</span>
-            <span className="text-[10px] font-normal text-[#937776] ml-1 self-start font-mono">SYS</span>
+            <span className="text-lg font-medium tracking-tighter text-white">Wetube</span>
+            <span className="text-[10px] font-normal text-[#937776] ml-1 self-start font-mono">
+              {settings.location === 'India' ? 'IN' : 'SYS'}
+            </span>
           </div>
         </button>
       </div>
@@ -97,17 +143,24 @@ export const Header: React.FC<HeaderProps> = ({
               className="w-full h-10 pl-4 pr-9 bg-[#121212] text-[#f1f1f1] placeholder-[#717171] text-sm rounded-l-full border border-[#303030] focus:border-[#2d98e1] focus:outline-none transition-colors"
             />
             {searchQuery && (
-              <button 
+              <button
                 onClick={() => onSearchChange('')}
-                className="absolute right-3 text-[#717171] hover:text-[#f1f1f1]"
+                className="absolute right-3 text-[#717171] hover:text-[#f1f1f1] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
-          <button 
-            onClick={() => { console.log('Searching for:', searchQuery); /* Add actual search logic here */ }}
-            className="h-10 px-6 bg-[#222222] hover:bg-[#272727] border border-l-0 border-[#303030] rounded-r-full flex items-center justify-center text-[#f1f1f1] transition-colors"
+          <button
+            onClick={() => {
+              if (searchQuery.trim()) {
+                onNotify(`Showing results for "${searchQuery.trim()}"`);
+              } else {
+                const input = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement | null;
+                input?.focus();
+              }
+            }}
+            className="h-10 px-6 bg-[#222222] hover:bg-[#272727] border border-l-0 border-[#303030] rounded-r-full flex items-center justify-center text-[#f1f1f1] transition-colors cursor-pointer"
             title="Search"
           >
             <Search className="w-4 h-4" />
@@ -118,9 +171,9 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={handleVoiceSearch}
           title="Search with your voice"
-          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 ${
-            isListening 
-              ? 'bg-[#2d98e1] text-white animate-pulse' 
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+            isListening
+              ? 'bg-[#2d98e1] text-white animate-pulse'
               : 'bg-[#222222] hover:bg-[#272727] text-[#f1f1f1]'
           }`}
         >
@@ -133,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Design System Spec Pill Button */}
         <button
           onClick={onOpenDesignSystem}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#2d98e1] bg-[#2d98e1]/10 hover:bg-[#2d98e1]/20 border border-[#2d98e1]/30 transition-colors"
+          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#2d98e1] bg-[#2d98e1]/10 hover:bg-[#2d98e1]/20 border border-[#2d98e1]/30 transition-colors cursor-pointer"
           title="Open extracted YouTube Design System tokens"
         >
           <Sparkles className="w-3.5 h-3.5" />
@@ -145,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={() => setShowCreateMenu(!showCreateMenu)}
             aria-label="Create content"
-            className="h-9 px-3 rounded-full flex items-center gap-1.5 bg-[#222222] hover:bg-[#272727] text-[#f1f1f1] text-xs font-medium transition-colors"
+            className="h-9 px-3 rounded-full flex items-center gap-1.5 bg-[#222222] hover:bg-[#272727] text-[#f1f1f1] text-xs font-medium transition-colors cursor-pointer"
           >
             <Video className="w-4 h-4" />
             <span className="hidden md:inline">Create</span>
@@ -153,16 +206,22 @@ export const Header: React.FC<HeaderProps> = ({
 
           {showCreateMenu && (
             <div className="absolute right-0 mt-2 w-48 bg-[#212121] border border-[#303030] rounded-[18px] py-2 shadow-2xl z-50">
-              <button 
-                onClick={() => { alert('Upload Video feature: Ready to ingest 4K MP4/WebM content!'); setShowCreateMenu(false); }}
-                className="w-full px-4 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors"
+              <button
+                onClick={() => {
+                  onOpenUpload();
+                  setShowCreateMenu(false);
+                }}
+                className="w-full px-4 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
               >
                 <Upload className="w-4 h-4 text-[#2d98e1]" />
                 <span>Upload video</span>
               </button>
-              <button 
-                onClick={() => { alert('Go Live: Starting WebRTC streaming studio!'); setShowCreateMenu(false); }}
-                className="w-full px-4 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors"
+              <button
+                onClick={() => {
+                  onOpenGoLive();
+                  setShowCreateMenu(false);
+                }}
+                className="w-full px-4 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
               >
                 <Radio className="w-4 h-4 text-[#e1002d]" />
                 <span>Go live</span>
@@ -179,7 +238,7 @@ export const Header: React.FC<HeaderProps> = ({
               setUnreadNotifications(0);
             }}
             aria-label="Notifications"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors relative"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors relative cursor-pointer"
           >
             <Bell className="w-5 h-5" />
             {unreadNotifications > 0 && (
@@ -193,7 +252,15 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="absolute right-0 mt-2 w-80 bg-[#212121] border border-[#303030] rounded-[18px] py-3 shadow-2xl z-50">
               <div className="flex items-center justify-between px-4 pb-2 border-b border-[#303030]">
                 <span className="text-sm font-medium text-white">Notifications</span>
-                <span className="text-[11px] text-[#2d98e1] cursor-pointer hover:underline">Settings</span>
+                <button
+                  onClick={() => {
+                    onOpenSettings('notifications');
+                    setShowNotifications(false);
+                  }}
+                  className="text-[11px] text-[#3ea6ff] cursor-pointer hover:underline"
+                >
+                  Settings
+                </button>
               </div>
               <div className="divide-y divide-[#303030]/50 max-h-72 overflow-y-auto">
                 <div className="p-3 hover:bg-[#2b2b2b] cursor-pointer transition-colors flex items-start gap-3">
@@ -202,7 +269,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   <div>
                     <p className="text-xs text-[#f1f1f1] font-medium leading-snug">
-                      Design System v1.0 extracted from YouTube with #2d98e1 primary accent.
+                      Design System v1.0 for Wetube with #2d98e1 primary accent.
                     </p>
                     <span className="text-[10px] text-[#937776]">10 minutes ago</span>
                   </div>
@@ -213,7 +280,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   <div>
                     <p className="text-xs text-[#f1f1f1] font-medium leading-snug">
-                      Neon Horizon FM started streaming "Cyberpunk Synthwave 24/7".
+                      Neon Horizon FM started streaming &quot;Cyberpunk Synthwave 24/7&quot;.
                     </p>
                     <span className="text-[10px] text-[#937776]">4 hours ago</span>
                   </div>
@@ -223,68 +290,413 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* User Profile Avatar */}
+        {/* User Profile Avatar & Complete YouTube Menu */}
         <div className="relative" ref={userMenuRef}>
           <button
-            onClick={() => setShowUserMenu(!showUserMenu)}
+            onClick={() => {
+              setShowUserMenu((prev) => !prev);
+              setProfileSubmenu('root');
+            }}
             aria-label="User Account Menu"
-            className="w-8 h-8 rounded-full overflow-hidden border border-[#303030] focus:ring-2 focus:ring-[#2d98e1] transition-all"
+            className="w-8 h-8 rounded-full overflow-hidden border border-[#303030] focus:ring-2 focus:ring-[#3ea6ff] transition-all cursor-pointer"
           >
-            <img 
-              src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80" 
-              alt="User Avatar"
+            <img
+              src={activeAccount.avatar}
+              alt={activeAccount.name}
               className="w-full h-full object-cover"
               referrerPolicy="no-referrer"
             />
           </button>
 
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-[#212121] border border-[#303030] rounded-[18px] py-3 shadow-2xl z-50">
-              <div className="px-4 pb-3 border-b border-[#303030] flex items-center gap-3">
-                <img 
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80" 
-                  alt="User"
-                  className="w-10 h-10 rounded-full object-cover"
-                />
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-white truncate">Alex Designer</div>
-                  <div className="text-xs text-[#937776] truncate">@alex_ui_engineer</div>
+            <div className="absolute right-0 mt-2 w-72 bg-[#212121] border border-[#303030] rounded-[18px] py-2 shadow-2xl z-50 text-[#f1f1f1] max-h-[82vh] overflow-y-auto">
+              {/* ROOT MENU */}
+              {profileSubmenu === 'root' && (
+                <>
+                  {/* Profile header */}
+                  <div className="px-4 py-3 border-b border-[#303030] flex items-start gap-3">
+                    <img
+                      src={activeAccount.avatar}
+                      alt={activeAccount.name}
+                      className="w-10 h-10 rounded-full object-cover shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-white truncate">
+                        {activeAccount.name}
+                      </div>
+                      <div className="text-xs text-[#aaaaaa] truncate">{activeAccount.handle}</div>
+                      <button
+                        onClick={() => {
+                          onNavigateChannel();
+                          closeUserMenu();
+                        }}
+                        className="text-xs text-[#3ea6ff] hover:underline mt-1.5 inline-block cursor-pointer"
+                      >
+                        View your channel
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Account Actions */}
+                  <div className="py-1.5 border-b border-[#303030] text-[13px]">
+                    <button
+                      onClick={() => {
+                        onOpenDesignSystem();
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-4.5 h-4.5 text-[#3ea6ff] shrink-0" />
+                      <span>Inspect Design System</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        onNotify(`Wetube Studio opened for ${activeAccount.name}`);
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <PlaySquare className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                      <span>Wetube Studio</span>
+                    </button>
+                    <button
+                      onClick={() => setProfileSubmenu('accounts')}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Users className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        <span>Switch account</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[#aaaaaa]" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        onNotify('Signed out of preview session');
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+
+                  {/* Quick Preferences (Appearance, Language, Restricted, Location, Shortcuts) */}
+                  <div className="py-1.5 border-b border-[#303030] text-[13px]">
+                    <button
+                      onClick={() => setProfileSubmenu('appearance')}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        {settings.appearance === 'light' ? (
+                          <Sun className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        ) : settings.appearance === 'device' ? (
+                          <Monitor className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        ) : (
+                          <Moon className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        )}
+                        <span className="truncate">Appearance: {appearanceLabel}</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[#aaaaaa] shrink-0" />
+                    </button>
+
+                    <button
+                      onClick={() => setProfileSubmenu('language')}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Globe className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        <span className="truncate">Language: {settings.language}</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[#aaaaaa] shrink-0" />
+                    </button>
+
+                    <button
+                      onClick={() => setProfileSubmenu('restricted')}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Shield className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        <span className="truncate">
+                          Restricted Mode: {settings.restrictedMode ? 'On' : 'Off'}
+                        </span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[#aaaaaa] shrink-0" />
+                    </button>
+
+                    <button
+                      onClick={() => setProfileSubmenu('location')}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <MapPin className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                        <span className="truncate">Location: {settings.location}</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[#aaaaaa] shrink-0" />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        onOpenShortcuts();
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <Keyboard className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                      <span>Keyboard shortcuts</span>
+                    </button>
+                  </div>
+
+                  {/* Settings */}
+                  <div className="py-1.5 border-b border-[#303030] text-[13px]">
+                    <button
+                      onClick={() => {
+                        onOpenSettings('account');
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <Settings className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                      <span>Settings</span>
+                    </button>
+                  </div>
+
+                  {/* Help & Feedback */}
+                  <div className="py-1.5 text-[13px]">
+                    <button
+                      onClick={() => {
+                        onOpenSettings('advanced');
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <HelpCircle className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                      <span>Help</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        onNotify('Thanks for your feedback!');
+                        closeUserMenu();
+                      }}
+                      className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <MessageSquareWarning className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
+                      <span>Send feedback</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* SWITCH ACCOUNT SUBMENU */}
+              {profileSubmenu === 'accounts' && (
+                <div>
+                  <div className="px-3 py-2 border-b border-[#303030] flex items-center gap-2">
+                    <button
+                      onClick={() => setProfileSubmenu('root')}
+                      className="w-8 h-8 rounded-full hover:bg-[#2f2f2f] flex items-center justify-center cursor-pointer"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft className="w-4.5 h-4.5" />
+                    </button>
+                    <span className="text-sm font-medium text-white">Accounts</span>
+                  </div>
+                  <div className="py-1.5">
+                    {settings.accounts.map((acc) => {
+                      const active = acc.id === settings.activeAccountId;
+                      return (
+                        <button
+                          key={acc.id}
+                          onClick={() => {
+                            onUpdateSettings((prev) => ({ ...prev, activeAccountId: acc.id }));
+                            onNotify(`Switched to ${acc.name}`);
+                            closeUserMenu();
+                          }}
+                          className="w-full px-4 py-2.5 text-left hover:bg-[#2f2f2f] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={acc.avatar}
+                              alt={acc.name}
+                              className="w-9 h-9 rounded-full object-cover shrink-0"
+                              referrerPolicy="no-referrer"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-medium text-white truncate">{acc.name}</div>
+                              <div className="text-[11px] text-[#aaaaaa] truncate">{acc.handle}</div>
+                              <div className="text-[10px] text-[#717171]">{acc.subscribers} subscribers</div>
+                            </div>
+                          </div>
+                          {active && <Check className="w-4 h-4 text-[#3ea6ff] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="py-2 text-xs">
-                <button 
-                  onClick={() => { onOpenDesignSystem(); setShowUserMenu(false); }}
-                  className="w-full px-4 py-2 text-left text-[#f1f1f1] hover:bg-[#2b2b2b] flex items-center gap-3 transition-colors"
-                >
-                  <Sparkles className="w-4 h-4 text-[#2d98e1]" />
-                  <span>Inspect Design System</span>
-                </button>
-                <button 
-                  onClick={() => { alert('YouTube Studio: Managing analytics & video uploads.'); setShowUserMenu(false); }}
-                  className="w-full px-4 py-2 text-left text-[#f1f1f1] hover:bg-[#2b2b2b] flex items-center gap-3 transition-colors"
-                >
-                  <PlaySquare className="w-4 h-4 text-[#aaaaaa]" />
-                  <span>YouTube Studio</span>
-                </button>
-                <button 
-                  onClick={() => { setShowUserMenu(false); }}
-                  className="w-full px-4 py-2 text-left text-[#f1f1f1] hover:bg-[#2b2b2b] flex items-center gap-3 transition-colors"
-                >
-                  <Settings className="w-4 h-4 text-[#aaaaaa]" />
-                  <span>Settings</span>
-                </button>
-              </div>
+              {/* APPEARANCE SUBMENU */}
+              {profileSubmenu === 'appearance' && (
+                <div>
+                  <div className="px-3 py-2 border-b border-[#303030] flex items-center gap-2">
+                    <button
+                      onClick={() => setProfileSubmenu('root')}
+                      className="w-8 h-8 rounded-full hover:bg-[#2f2f2f] flex items-center justify-center cursor-pointer"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft className="w-4.5 h-4.5" />
+                    </button>
+                    <span className="text-sm font-medium text-white">Appearance</span>
+                  </div>
+                  <div className="px-4 py-2 text-[11px] text-[#aaaaaa]">
+                    Setting applies to this browser only
+                  </div>
+                  <div className="py-1 text-[13px]">
+                    {(
+                      [
+                        { id: 'device', label: 'Use device theme' },
+                        { id: 'dark', label: 'Dark theme' },
+                        { id: 'light', label: 'Light theme' },
+                      ] as { id: AppearanceMode; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => {
+                          onUpdateSettings((prev) => ({ ...prev, appearance: opt.id }));
+                          onNotify(`Appearance set to ${opt.label}`);
+                          closeUserMenu();
+                        }}
+                        className="w-full px-4 py-2.5 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <span className="w-4 flex items-center justify-center">
+                          {settings.appearance === opt.id && (
+                            <Check className="w-4 h-4 text-[#3ea6ff]" />
+                          )}
+                        </span>
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-              <div className="pt-2 border-t border-[#303030] text-xs">
-                <button 
-                  onClick={() => { alert('Account synced with YouTube Design System'); setShowUserMenu(false); }}
-                  className="w-full px-4 py-2 text-left text-[#aaaaaa] hover:bg-[#2b2b2b] flex items-center gap-3 transition-colors"
-                >
-                  <LogOut className="w-4 h-4 text-[#aaaaaa]" />
-                  <span>Switch account</span>
-                </button>
-              </div>
+              {/* LANGUAGE SUBMENU */}
+              {profileSubmenu === 'language' && (
+                <div>
+                  <div className="px-3 py-2 border-b border-[#303030] flex items-center gap-2">
+                    <button
+                      onClick={() => setProfileSubmenu('root')}
+                      className="w-8 h-8 rounded-full hover:bg-[#2f2f2f] flex items-center justify-center cursor-pointer"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft className="w-4.5 h-4.5" />
+                    </button>
+                    <span className="text-sm font-medium text-white">Choose your language</span>
+                  </div>
+                  <div className="py-1 text-[13px]">
+                    {AVAILABLE_LANGUAGES.map((lang) => (
+                      <button
+                        key={lang}
+                        onClick={() => {
+                          onUpdateSettings((prev) => ({ ...prev, language: lang }));
+                          onNotify(`Language set to ${lang}`);
+                          closeUserMenu();
+                        }}
+                        className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <span className="w-4 flex items-center justify-center">
+                          {settings.language === lang && (
+                            <Check className="w-4 h-4 text-[#3ea6ff]" />
+                          )}
+                        </span>
+                        <span>{lang}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* LOCATION SUBMENU */}
+              {profileSubmenu === 'location' && (
+                <div>
+                  <div className="px-3 py-2 border-b border-[#303030] flex items-center gap-2">
+                    <button
+                      onClick={() => setProfileSubmenu('root')}
+                      className="w-8 h-8 rounded-full hover:bg-[#2f2f2f] flex items-center justify-center cursor-pointer"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft className="w-4.5 h-4.5" />
+                    </button>
+                    <span className="text-sm font-medium text-white">Choose your location</span>
+                  </div>
+                  <div className="py-1 text-[13px]">
+                    {AVAILABLE_LOCATIONS.map((loc) => (
+                      <button
+                        key={loc}
+                        onClick={() => {
+                          onUpdateSettings((prev) => ({ ...prev, location: loc }));
+                          onNotify(`Location set to ${loc}`);
+                          closeUserMenu();
+                        }}
+                        className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <span className="w-4 flex items-center justify-center">
+                          {settings.location === loc && (
+                            <Check className="w-4 h-4 text-[#3ea6ff]" />
+                          )}
+                        </span>
+                        <span>{loc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* RESTRICTED MODE SUBMENU */}
+              {profileSubmenu === 'restricted' && (
+                <div>
+                  <div className="px-3 py-2 border-b border-[#303030] flex items-center gap-2">
+                    <button
+                      onClick={() => setProfileSubmenu('root')}
+                      className="w-8 h-8 rounded-full hover:bg-[#2f2f2f] flex items-center justify-center cursor-pointer"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft className="w-4.5 h-4.5" />
+                    </button>
+                    <span className="text-sm font-medium text-white">Restricted Mode</span>
+                  </div>
+                  <div className="p-4 space-y-4 text-xs text-[#aaaaaa] leading-relaxed">
+                    <p>
+                      This helps hide potentially mature videos. No filter is 100% accurate.
+                    </p>
+                    <p>This setting only applies to this browser.</p>
+                    <div className="flex items-center justify-between pt-2 border-t border-[#303030]">
+                      <span className="text-[12px] font-semibold uppercase tracking-wide text-white">
+                        Activate Restricted Mode
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.restrictedMode}
+                        onClick={() => {
+                          const next = !settings.restrictedMode;
+                          onUpdateSettings((prev) => ({ ...prev, restrictedMode: next }));
+                          onNotify(next ? 'Restricted Mode turned on' : 'Restricted Mode turned off');
+                        }}
+                        className={`relative w-10 h-5.5 rounded-full transition-colors cursor-pointer ${
+                          settings.restrictedMode ? 'bg-[#3ea6ff]' : 'bg-[#3f3f3f]'
+                        }`}
+                      >
+                        <span
+                          className={`block w-4 h-4 rounded-full bg-white shadow transition-transform transform ${
+                            settings.restrictedMode ? 'translate-x-5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -114,7 +114,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
       ),
       action: () => {
         const url = encodeURIComponent(getShareUrl());
-        const text = encodeURIComponent(`Watching "${video.title}" on YouTube`);
+        const text = encodeURIComponent(`Watching "${video.title}" on Wetube`);
         window.open(`https://twitter.com/intent/tweet?text=${text}&url=${url}`, '_blank');
       }
     },
@@ -178,7 +178,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
       icon: <Mail className="w-5 h-5" />,
       action: () => {
         const url = encodeURIComponent(getShareUrl());
-        const subject = encodeURIComponent(`Watch "${video.title}" on YouTube`);
+        const subject = encodeURIComponent(`Watch "${video.title}" on Wetube`);
         const body = encodeURIComponent(`Check out this video: ${video.title}\n\n${getShareUrl()}`);
         window.open(`mailto:?subject=${subject}&body=${body}`, '_self');
       }

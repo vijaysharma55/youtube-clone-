@@ -2,7 +2,7 @@ import React from 'react';
 import { 
   Home, Compass, PlaySquare, Clock, ThumbsUp, History, 
   Flame, Music2, Gamepad2, Newspaper, Trophy, Podcast, 
-  Sparkles, Layers, ChevronRight, UserCheck
+  Sparkles, Layers, ChevronRight, UserCheck, Settings
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -86,6 +86,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <div className="w-8 h-px bg-[#272727] my-2" />
+
+        <button
+          onClick={() => onNavigate('settings')}
+          title="Settings"
+          className={`w-16 py-3 rounded-lg flex flex-col items-center justify-center gap-1.5 transition-colors ${
+            activeNav === 'settings'
+              ? 'text-white bg-[#272727]'
+              : 'text-[#aaaaaa] hover:text-white hover:bg-[#272727]/60'
+          }`}
+        >
+          <Settings className="w-5 h-5" />
+          <span className="text-[10px] font-medium leading-none">Settings</span>
+        </button>
 
         <button
           onClick={onOpenDesignSystem}
@@ -260,11 +273,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="h-px bg-[#272727]" />
 
+      {/* Settings Link */}
+      <div className="space-y-0.5">
+        <button
+          onClick={() => onNavigate('settings')}
+          className={`w-full flex items-center gap-5 px-3 py-2.5 rounded-[10px] text-sm font-medium transition-colors ${
+            activeNav === 'settings'
+              ? 'bg-[#272727] text-white font-semibold'
+              : 'text-[#f1f1f1] hover:bg-[#272727]'
+          }`}
+        >
+          <Settings className="w-5 h-5 text-[#aaaaaa]" />
+          <span>Settings</span>
+        </button>
+      </div>
+
+      <div className="h-px bg-[#272727]" />
+
       {/* Extracted Design System Promotion Card */}
       <div className="p-3 bg-[#181818] border border-[#272727] rounded-[16px] space-y-2">
         <div className="flex items-center gap-2 text-[#2d98e1]">
           <Sparkles className="w-4 h-4" />
-          <span className="text-xs font-semibold">YouTube Token Spec</span>
+          <span className="text-xs font-semibold">Wetube Token Spec</span>
         </div>
         <p className="text-[11px] text-[#aaaaaa] leading-relaxed">
           Active theme: <strong>#0f0f0f</strong> dark canvas with <strong>#2d98e1</strong> brand accents.
@@ -287,7 +317,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <a href="#" className="hover:underline">Terms</a>
           <a href="#" className="hover:underline">Privacy</a>
         </div>
-        <div>© 2026 YouTube LLC (Design System Studio)</div>
+        <div>© 2026 Wetube LLC (Design System Studio)</div>
       </div>
     </aside>
   );
