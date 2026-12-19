@@ -1,0 +1,6 @@
+{
+  "name": "YouTube Design System Studio",
+  "description": "High-contrast dark mode video platform built strictly with the extracted YouTube design system tokens, typography, and interactive components.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

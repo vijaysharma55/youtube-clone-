@@ -1,0 +1,424 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Exact custom properties extracted verbatim */
+  --t3a480c2f814ef19c: initial;
+  --t77e217518bcd986b: initial;
+  --tc5e0863356bf5767: initial;
+  --t7a2234c5eadde886: initial;
+  --td340014d093b0821: initial;
+  --tf8c80baf678711b8: initial;
+  --t2986df03ecf88759: initial;
+  --te0c856964146535b: initial;
+  --tf630d2cff7da8057: initial;
+  --tf69032263d26c015: initial;
+  --ta5930fb3c4c7209c: initial;
+  --t1f1729a8e756e8bf: initial;
+  --t53c1a9d86136aded: initial;
+  --t8533f30445e4a126: initial;
+  --tc2512a21369bd447: initial;
+  --t5088a11581fecd14: initial;
+  --t331d13276596b01e: initial;
+  --t42381e7a43d9caf4: initial;
+  --t7f4f2c6d54836ce0: initial;
+  --t7d8b8e5ee291aec0: initial;
+  --t4726c68ef6d7b08f: initial;
+  --tf0a0d1154827847f: initial;
+  --t3e41d7b17b187f69: initial;
+  --tff65993384bb4560: initial;
+  --te2867b13d771d055: initial;
+  --t933d7922f3158dc5: initial;
+  --t264e2c9cb87891f9: initial;
+  --t206f3fa2e01af22d: initial;
+  --t34f46f0f2c13d328: initial;
+  --t854c79338d8ca8a7: initial;
+  --t20480717de80f555: initial;
+  --t2d807bb79e75606d: initial;
+  --t617db776af0de196: initial;
+  --tb628117fc164ad87: initial;
+  --td545df04e2c659d7: initial;
+  --t53991d599b1488f5: initial;
+  --t4d4f132f4712716a: initial;
+  --t93a9a9c8ff5bfbfc: initial;
+  --tb315d8832c2ef6ef: initial;
+  --te9b0b5b330fb2a7b: initial;
+  --t5355e7dcd3a33a2f: initial;
+  --tc54fd20dab7048eb: initial;
+  --t25a42c37f53e50e0: initial;
+  --ta889dfda9605a358: initial;
+  --t5978da8d584b8fe9: initial;
+  --t124b7dafe9bc366d: initial;
+  --tdbe50d27d51f5093: initial;
+  --ta564d8212bccb16a: initial;
+
+  /* Theme tokens */
+  --color-primary: #2d98e1;
+  --color-accent-blue: #0000ee;
+  --color-accent-peach: #c979452b;
+  --color-accent-warm: #c966452b;
+  --color-accent-cool: #4571c92b;
+
+  --color-surface-base: #0f0f0f;
+  --color-surface-pure: #000000;
+  --color-surface-panel: #212121;
+  --color-surface-glass: #ffffff1a;
+  --color-surface-overlay: #00000099;
+
+  --color-text-primary: #f1f1f1;
+  --color-text-secondary: #aaaaaa;
+  --color-text-dark: #000000;
+  --color-text-white: #ffffff;
+  --color-text-link: #0000ee;
+
+  --shadow-level-1: rgba(0, 0, 0, 0.14) 0px 2px 2px 0px, rgba(0, 0, 0, 0.12) 0px 1px 5px 0px;
+  --shadow-level-2: rgba(0, 0, 0, 0.16) 0px 2px 5px 0px, rgba(0, 0, 0, 0.2) 0px 3px 6px 0px;
+
+  /* Max-widths from spec */
+  --content-max-w-1: 2132px;
+  --content-max-w-2: 2180px;
+  --content-max-w-3: 2148px;
+
+  /* Peek Typography Tokens */
+  --font-roboto: Roboto, sans-serif;
+  --font-youtube-noto: 'YouTube Noto', sans-serif;
+  --font-arial: Arial, sans-serif;
+  --text-10: 10px;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-28: 28px;
+}
+
+/* Typography – Semantic type styles (Layer 1) */
+.type-title {
+  font-family: var(--font-roboto);
+  font-size: var(--text-28);
+  font-weight: 900;
+  line-height: 1.36;
+}
+
+.type-subheading {
+  font-family: var(--font-roboto);
+  font-size: var(--text-20);
+  font-weight: 700;
+  line-height: 1.40;
+}
+
+.type-body {
+  font-family: var(--font-roboto);
+  font-size: var(--text-16);
+  font-weight: 500;
+  line-height: 1.38;
+}
+
+.type-h2 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-15);
+  font-weight: 700;
+  line-height: normal;
+}
+
+.type-small-body {
+  font-family: var(--font-roboto);
+  font-size: var(--text-14);
+  font-weight: 500;
+  line-height: 1.43;
+}
+
+.type-small-body-14 {
+  font-family: var(--font-youtube-noto);
+  font-size: var(--text-14);
+  font-weight: 500;
+  line-height: 2.86;
+}
+
+.type-small-body-14-400 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-14);
+  font-weight: 400;
+  line-height: 1.43;
+}
+
+.type-caption {
+  font-family: var(--font-youtube-noto);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: 1.85;
+}
+
+.type-button {
+  font-family: var(--font-arial);
+  font-size: var(--text-13);
+  font-weight: 400;
+  line-height: normal;
+}
+
+.type-caption-13 {
+  font-family: var(--font-youtube-noto);
+  font-size: var(--text-13);
+  font-weight: 400;
+  line-height: 3.62;
+}
+
+.type-caption-12 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-12);
+  font-weight: 700;
+  line-height: 1.50;
+}
+
+.type-caption-12-500 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-12);
+  font-weight: 500;
+  line-height: 1.50;
+}
+
+.type-caption-12-400 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-12);
+  font-weight: 400;
+  line-height: 1.50;
+}
+
+.type-h3 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-11);
+  font-weight: 700;
+  line-height: normal;
+}
+
+.type-small {
+  font-family: var(--font-youtube-noto);
+  font-size: var(--text-11);
+  font-weight: 400;
+  line-height: 1.30;
+}
+
+.type-small-11 {
+  font-family: var(--font-youtube-noto);
+  font-size: var(--text-11);
+  font-weight: 400;
+  line-height: 5.09;
+}
+
+.type-small-10 {
+  font-family: var(--font-roboto);
+  font-size: var(--text-10);
+  font-weight: 400;
+  line-height: normal;
+}
+
+body {
+  font-family: 'Roboto', Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: normal;
+  background-color: #0f0f0f;
+  color: #f1f1f1;
+  overflow-x: hidden;
+}
+
+/* Typography styles per spec */
+h1 {
+  font-family: 'Roboto', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: #f1f1f1;
+}
+
+h2 {
+  font-family: 'Roboto', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f1f1f1;
+}
+
+h3 {
+  font-family: 'Roboto', sans-serif;
+  font-size: 11.7px;
+  font-weight: 700;
+  color: #f1f1f1;
+}
+
+/* Links: color #f1f1f1, no underline */
+a {
+  color: #f1f1f1;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: none;
+}
+
+/* Component CSS measured from live page */
+.button-primary {
+  background: #ffffff1a;
+  color: #f1f1f1;
+  border-radius: 20px;
+  padding: 0px 16px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.button-primary:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.badge-pill {
+  background: #ffffff1a;
+  color: #f1f1f1;
+  border-radius: 100px;
+  font-size: 10px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.input {
+  color: #ffffff;
+  padding: 1px 0px;
+  font-size: 16px;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+/* Button style 1: background transparent, text #f1f1f1, radius 0px, padding 0px, font 13.3333px/400 */
+.btn-style-1 {
+  background: transparent;
+  color: #f1f1f1;
+  border-radius: 0px;
+  padding: 0px;
+  font-size: 13.3333px;
+  font-weight: 400;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Button style 2: background #ffffff1a, text #f1f1f1, radius 20px, padding 0px 16px, font 14px/500 */
+.btn-style-2 {
+  background: #ffffff1a;
+  color: #f1f1f1;
+  border-radius: 20px;
+  padding: 0px 16px;
+  height: 36px;
+  font-size: 14px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+}
+
+.btn-style-2:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Named Keyframe Animations */
+@keyframes popover-fade-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes popover-fade-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.95); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes spinner {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes correct-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes incorrect-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+@keyframes simple-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes progress-bar {
+  0% { width: 0%; }
+  100% { width: 100%; }
+}
+
+.animate-popover-in {
+  animation: popover-fade-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease forwards;
+}
+
+.animate-spin-slow {
+  animation: spinner 3s linear infinite;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #717171;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #909090;
+}
+
+/* Touch feedback effect foundation */
+.ytSpecTouchFeedbackShapeFill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease-out;
+}
+
+/* Add this class to buttons to enable ripple-like feedback on hover/active states if managed by JS */
+.relative-feedback {
+  position: relative;
+  overflow: hidden;
+}
+
+.relative-feedback:active .ytSpecTouchFeedbackShapeFill {
+  opacity: 0.15;
+}
