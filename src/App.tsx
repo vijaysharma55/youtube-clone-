@@ -70,14 +70,27 @@ export default function App() {
   // Navigation & View States (supports direct Studio hash routes like #dashboard, #content)
   const initialStudioHash =
     typeof window !== 'undefined' ? resolveStudioTabFromHash(window.location.hash) : null;
-  const [activeNav, setActiveNav] = useState<string>(initialStudioHash ? 'studio' : 'you');
+  const [activeNav, setActiveNav] = useState<string>(() => {
+    if (initialStudioHash) return 'studio';
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return 'you';
+    return 'home';
+  });
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
   const [selectedChannelInfo, setSelectedChannelInfo] = useState<SelectedChannelInfo | null>(null);
   const [miniPlayerVideo, setMiniPlayerVideo] = useState<Video | null>(null);
   const [selectedShort, setSelectedShort] = useState<Short | null>(null);
   const [isShortsOpen, setIsShortsOpen] = useState<boolean>(false);
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const lastBreakpointRef = useRef<'mobile' | 'tablet' | 'desktop'>(
+    typeof window === 'undefined'
+      ? 'desktop'
+      : window.innerWidth >= 1024
+        ? 'desktop'
+        : window.innerWidth >= 768
+          ? 'tablet'
+          : 'mobile'
   );
   const extractedYouAvatar = useExtractedCircularAvatar();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -161,6 +174,32 @@ export default function App() {
         window.clearTimeout(toastTimerRef.current);
       }
     };
+  }, []);
+
+  const selectedVideoRef = useRef<Video | null>(selectedVideo);
+  useEffect(() => {
+    selectedVideoRef.current = selectedVideo;
+  }, [selectedVideo]);
+
+  // Keep sidebar/rail/mobile-drawer state aligned when resizing across breakpoints
+  useEffect(() => {
+    const handleResize = () => {
+      const w = window.innerWidth;
+      const next: 'mobile' | 'tablet' | 'desktop' =
+        w >= 1024 ? 'desktop' : w >= 768 ? 'tablet' : 'mobile';
+      if (next !== lastBreakpointRef.current) {
+        lastBreakpointRef.current = next;
+        if (next === 'mobile') {
+          setSidebarExpanded(false);
+        } else if (next === 'desktop' && !selectedVideoRef.current) {
+          setSidebarExpanded(true);
+        } else {
+          setSidebarExpanded(false);
+        }
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   // Persist settings to localStorage
@@ -1240,15 +1279,18 @@ export default function App() {
   const handleExpandMiniPlayer = (video: Video) => {
     setSelectedVideo(video);
     setMiniPlayerVideo(null);
+    setSidebarExpanded(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const showMobileBottomNav =
-    !selectedVideo && activeNav !== 'you' && activeNav !== 'studio' && activeNav !== 'admin';
+  const isMainShell = !((activeNav === 'admin' || activeNav === 'studio') && !selectedVideo);
+  const showMobileBottomNav = isMainShell && !selectedVideo && activeNav !== 'you';
 
   return (
     <div
-      className={`min-h-[100dvh] overflow-x-hidden bg-[#0f0f0f] text-[#f1f1f1] flex flex-col font-['Roboto',sans-serif] transition-colors ${
+      className={`min-h-[100dvh] w-full overflow-x-hidden bg-[#0f0f0f] text-[#f1f1f1] flex flex-col font-['Roboto',sans-serif] transition-colors ${
+        isMainShell ? 'md:h-screen md:overflow-hidden' : ''
+      } ${
         isLightTheme ? 'theme-light' : ''
       } ${settings.advanced.highContrastFocus ? 'high-contrast-focus' : ''}`}
     >
@@ -1304,7 +1346,7 @@ export default function App() {
       ) : (
       <>
       {/* Top Bar matching WeTube Contract (hidden on mobile when YouLibraryMobileView renders its native mobile top bar) */}
-      <div className={activeNav === 'you' && !selectedVideo ? 'hidden md:block' : ''}>
+      <div className={activeNav === 'you' && !selectedVideo ? 'hidden md:block shrink-0' : 'shrink-0'}>
         <Header
           onToggleSidebar={() => setSidebarExpanded(!sidebarExpanded)}
           onOpenDesignSystem={() => setIsDesignSystemOpen(true)}
@@ -1346,13 +1388,13 @@ export default function App() {
         />
       </div>
 
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative w-full">
         {/* Desktop Inline Sidebar Navigation (hidden on mobile < md so <main> never gets squashed) */}
         {!selectedVideo && (
           <motion.div
             animate={{ width: sidebarExpanded ? 240 : 72 }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="hidden md:block shrink-0 overflow-hidden bg-[#0f0f0f] border-r border-[#212121] z-30"
+            className="hidden md:block shrink-0 h-full overflow-hidden bg-[#0f0f0f] border-r border-[#212121] z-30"
           >
             <Sidebar
               isExpanded={sidebarExpanded}
@@ -1446,45 +1488,65 @@ export default function App() {
               onRemoveExternalVideo={handleRemoveExternalVideo}
             />
           ) : activeNav === 'you' ? (
-            <YouLibraryMobileView
-              uploadedVideos={publicVideos}
-              watchLaterVideos={watchLaterList}
-              activeAccount={activeAccount}
-              accounts={settings.accounts}
-              onSwitchAccount={(accountId) =>
-                setSettings((prev) => ({ ...prev, activeAccountId: accountId }))
-              }
-              onNavigateHome={() => {
-                setSelectedVideo(null);
-                setActiveNav('home');
-                setSelectedCategory('All');
-                setSearchQuery('');
-              }}
-              onOpenShorts={() => {
-                setSelectedShort(studioShorts[0] || null);
-                setIsShortsOpen(true);
-              }}
-              onOpenCreate={() => setIsUploadOpen(true)}
-              onOpenSettings={() => handleOpenSettings('account')}
-              onViewChannel={(ch) => {
-                setSelectedVideo(null);
-                setSelectedChannelInfo({
-                  name: ch.name,
-                  handle: ch.handle,
-                  avatar: ch.avatar,
-                  subscribers: ch.subscribers
-                });
-                setActiveNav('channel');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onSelectVideo={handleSelectVideo}
-              onSelectShort={(s) => {
-                setSelectedShort(s);
-                setIsShortsOpen(true);
-              }}
-              onOpenHistoryFull={() => setActiveNav('history')}
-              onNotify={notify}
-            />
+            <>
+              {/* Strictly mobile-only You / Library UI (< 768px) */}
+              <div className="md:hidden">
+                <YouLibraryMobileView
+                  uploadedVideos={publicVideos}
+                  watchLaterVideos={watchLaterList}
+                  activeAccount={activeAccount}
+                  accounts={settings.accounts}
+                  onSwitchAccount={(accountId) =>
+                    setSettings((prev) => ({ ...prev, activeAccountId: accountId }))
+                  }
+                  onNavigateHome={() => {
+                    setSelectedVideo(null);
+                    setActiveNav('home');
+                    setSelectedCategory('All');
+                    setSearchQuery('');
+                  }}
+                  onOpenShorts={() => {
+                    setSelectedShort(studioShorts[0] || null);
+                    setIsShortsOpen(true);
+                  }}
+                  onOpenCreate={() => setIsUploadOpen(true)}
+                  onOpenSettings={() => handleOpenSettings('account')}
+                  onViewChannel={(ch) => {
+                    setSelectedVideo(null);
+                    setSelectedChannelInfo({
+                      name: ch.name,
+                      handle: ch.handle,
+                      avatar: ch.avatar,
+                      subscribers: ch.subscribers
+                    });
+                    setActiveNav('channel');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  onSelectVideo={handleSelectVideo}
+                  onSelectShort={(s) => {
+                    setSelectedShort(s);
+                    setIsShortsOpen(true);
+                  }}
+                  onOpenHistoryFull={() => setActiveNav('history')}
+                  onNotify={notify}
+                />
+              </div>
+
+              {/* Full-width Desktop You / Library layout (>= 768px) */}
+              <div className="hidden md:block w-full max-w-none">
+                <LibraryView
+                  viewMode="library"
+                  watchLaterVideos={watchLaterList}
+                  onSelectVideo={handleSelectVideo}
+                  onToggleWatchLater={handleToggleWatchLater}
+                  allVideos={allVideos}
+                  onOpenUpload={() => setIsUploadOpen(true)}
+                  activeAccount={activeAccount}
+                  onNavigate={handleNavigate}
+                  onOpenDesignSystem={() => setIsDesignSystemOpen(true)}
+                />
+              </div>
+            </>
           ) : activeNav === 'profile' || activeNav === 'channel' || activeNav === 'ui-kit' || activeNav.startsWith('channel-') ? (
             <ChannelProfileView
               videos={publicVideos}
@@ -1526,7 +1588,7 @@ export default function App() {
               />
 
               {/* Feed Container */}
-              <div className="p-4 md:p-6 space-y-6 max-w-[1920px] mx-auto">
+              <div className="p-4 md:p-6 space-y-6 w-full max-w-none">
                 {/* Search result indicator if searching */}
                 {searchQuery && (
                   <div className="flex items-center justify-between pb-2 border-b border-[#212121]">

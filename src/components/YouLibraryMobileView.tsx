@@ -529,36 +529,11 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
   );
 
   return (
-    <div className="w-full min-h-[100dvh] md:min-h-[calc(100vh-3.5rem)] bg-[#0F0F0F] md:bg-[#0A0A0A] md:py-6 md:px-4 flex flex-col items-center justify-start">
-      {/* Desktop context bar — ultra-subtle, never Android chrome */}
-      <div className="hidden md:flex items-center justify-between w-full max-w-[420px] mb-3 px-1">
-        <span className="text-xs font-medium text-[#AAAAAA]">
-          Mobile You / Library UI
-        </span>
-        <div className="flex items-center gap-3">
-          {!showRecapBanner && (
-            <button
-              type="button"
-              onClick={() => setShowRecapBanner(true)}
-              className="text-xs text-[#3EA6FF] hover:underline cursor-pointer"
-            >
-              Show Recap card
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onNavigateHome}
-            className="text-xs text-[#AAAAAA] hover:text-white transition-colors cursor-pointer"
-          >
-            Back to Home
-          </button>
-        </div>
-      </div>
-
-      {/* Crisp Mobile Viewport Shell (Zero Android Status Bar, Zero Android Nav Bar) */}
-      <div className="w-full md:max-w-[420px] md:rounded-[28px] md:border md:border-white/[0.1] bg-[#0F0F0F] text-white md:shadow-[0_24px_80px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden relative h-[100dvh] md:h-[min(844px,calc(100dvh-5.5rem))] md:min-h-[700px]">
-        {/* Top Mobile App Bar */}
-        <header className="sticky top-0 z-30 h-14 px-4 bg-[#0F0F0F]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
+    <div className="md:hidden w-full min-h-[100dvh] bg-[#0F0F0F] flex flex-col">
+      {/* Strictly Mobile You / Library App Shell (< 768px) */}
+      <div className="w-full flex flex-col flex-1 min-h-0 h-[100dvh] overflow-hidden bg-[#0F0F0F] text-white relative">
+        {/* Top Mobile App Bar (hidden on md+ where global desktop Header is rendered) */}
+        <header className="md:hidden sticky top-0 z-30 h-14 px-4 bg-[#0F0F0F]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
           {searchOpen ? (
             <div className="flex items-center gap-2 w-full">
               <div className="relative flex-1">
@@ -645,24 +620,66 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           )}
         </header>
 
-        {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto overscroll-y-contain px-4 pt-2 pb-6 space-y-5 no-scrollbar">
+        {/* Scrollable Content Body (internal scroll on mobile, flows inside main scroll container on desktop) */}
+        <div className="flex-1 overflow-y-auto md:overflow-visible overscroll-y-contain px-4 md:px-0 pt-2 md:pt-0 pb-6 md:pb-12 space-y-5 md:space-y-8 no-scrollbar">
           {/* Profile Identity Section */}
-          <section aria-label="User profile" className="space-y-4">
-            <div className="flex items-center gap-4">
-              {renderAvatarCircle('w-[72px] h-[72px]', 'ring-1 ring-white/15 shadow-md')}
+          <section aria-label="User profile" className="space-y-4 md:flex md:items-center md:justify-between md:gap-6 md:space-y-0">
+            <div className="flex items-center gap-4 md:gap-6 min-w-0">
+              {renderAvatarCircle('w-[72px] h-[72px] md:w-24 md:h-24 lg:w-[116px] lg:h-[116px]', 'ring-1 ring-white/15 shadow-md')}
               <div className="min-w-0 flex-1">
-                <h1 className="text-[22px] font-bold text-white tracking-tight leading-tight truncate">
+                <h1 className="text-[22px] md:text-[32px] lg:text-[36px] font-bold text-white tracking-tight leading-tight truncate">
                   {currentProfile.name}
                 </h1>
-                <p className="text-[13px] text-[#AAAAAA] mt-0.5 truncate font-normal">
+                <p className="text-[13px] md:text-[14px] text-[#AAAAAA] mt-0.5 md:mt-1 truncate font-normal">
                   {currentProfile.handle}
+                  <span className="hidden md:inline text-[#717171]"> · {currentProfile.subscribers} subscribers</span>
                 </p>
+                {/* Desktop Action Pills inline below profile text */}
+                <div className="hidden md:flex flex-wrap items-center gap-2.5 mt-4">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewChannel({
+                        name: currentProfile.name,
+                        handle: currentProfile.handle,
+                        avatar: currentProfile.avatar || undefined,
+                        subscribers: currentProfile.subscribers
+                      })
+                    }
+                    className="h-9 px-5 rounded-full bg-[#DEF1F7] hover:bg-[#CDE8F0] text-[#0F0F0F] text-[13px] font-semibold transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                  >
+                    View channel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPremiumModal(true)}
+                    className="h-9 px-5 rounded-full bg-[#272727] hover:bg-[#383838] text-white text-[13px] font-semibold transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                  >
+                    Get Premium
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAccountsSheet(true)}
+                    className="h-9 px-4 rounded-full bg-[#1F1F1F] hover:bg-[#303030] border border-white/10 text-[#F1F1F1] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Switch account</span>
+                    <ChevronDown className="w-4 h-4 text-[#AAAAAA]" />
+                  </button>
+                  {!showRecapBanner && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRecapBanner(true)}
+                      className="h-9 px-3 text-[12px] font-medium text-[#3EA6FF] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Show 2026 Recap
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Action Pills: View channel & Get Premium */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Mobile Action Pills: View channel & Get Premium */}
+            <div className="grid grid-cols-2 gap-2.5 md:hidden">
               <button
                 type="button"
                 onClick={() =>
@@ -691,28 +708,32 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           {showRecapBanner && (
             <section
               aria-label="2026 Recap promotion"
-              className="rounded-2xl bg-[#1D2225] border border-white/[0.08] p-3.5 flex items-center gap-3.5"
+              className="rounded-2xl bg-[#1D2225] border border-white/[0.08] p-3.5 md:px-5 md:py-4 flex items-center gap-3.5 md:gap-5"
             >
               <button
                 type="button"
                 onClick={() => setShowRecapModal(true)}
-                className="flex items-center gap-3.5 flex-1 min-w-0 text-left cursor-pointer group"
+                className="flex items-center gap-3.5 md:gap-5 flex-1 min-w-0 text-left cursor-pointer group"
               >
                 <Recap2026Badge />
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-[14px] font-semibold text-white leading-snug group-hover:text-[#DEF1F7] transition-colors">
+                  <h2 className="text-[14px] md:text-[16px] font-semibold text-white leading-snug group-hover:text-[#DEF1F7] transition-colors">
                     Your 2026 Recap is here!
                   </h2>
-                  <p className="text-[12px] text-[#B8C0C4] leading-snug mt-0.5 line-clamp-2">
+                  <p className="text-[12px] md:text-[13px] text-[#B8C0C4] leading-snug mt-0.5 line-clamp-2">
                     Celebrate your year on YouTube. Get yours now.
                   </p>
                 </div>
+                <span className="hidden md:inline-flex items-center gap-1 h-9 px-4 rounded-full bg-white/10 group-hover:bg-white/20 text-xs font-medium text-white shrink-0 transition-colors">
+                  Explore recap
+                  <ChevronRight className="w-4 h-4" />
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowRecapBanner(false)}
                 aria-label="Dismiss 2026 Recap banner"
-                className="min-w-[40px] min-h-[40px] -mr-1.5 rounded-full flex items-center justify-center text-[#AAAAAA] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                className="min-w-[40px] min-h-[40px] -mr-1.5 md:mr-0 rounded-full flex items-center justify-center text-[#AAAAAA] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -725,10 +746,17 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenHistoryFull}
-                className="inline-flex items-center gap-1 text-[18px] font-bold text-white tracking-tight hover:text-[#DEF1F7] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[18px] md:text-[20px] font-bold text-white tracking-tight hover:text-[#DEF1F7] transition-colors cursor-pointer"
               >
                 <span>History</span>
                 <ChevronRight className="w-5 h-5 text-[#AAAAAA]" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenHistoryFull}
+                className="hidden md:inline-flex items-center h-8 px-3.5 rounded-full bg-transparent hover:bg-[#272727] border border-white/15 text-xs font-medium text-[#F1F1F1] transition-colors cursor-pointer"
+              >
+                View all
               </button>
             </div>
 
@@ -747,11 +775,11 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="flex items-start gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 pb-1">
+              <div className="flex md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start gap-3 md:gap-4 lg:gap-5 overflow-x-auto md:overflow-visible no-scrollbar snap-x snap-mandatory -mx-4 md:mx-0 px-4 md:px-0 pb-1">
                 {historyItems.map((item) => (
                   <article
                     key={item.id}
-                    className="w-[152px] sm:w-[164px] shrink-0 snap-start space-y-2 group"
+                    className="w-[152px] sm:w-[164px] md:w-full shrink-0 snap-start space-y-2 group"
                   >
                     <div
                       onClick={() => {
@@ -831,15 +859,15 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
             )}
           </section>
 
-          {/* Library Section + Filter Chips + Stacked Playlist Rows */}
-          <section aria-label="Library" className="space-y-3.5 pt-1">
-            <h2 className="text-[18px] font-bold text-white tracking-tight">Library</h2>
+          {/* Library Section + Filter Chips + Stacked Playlist Rows (Grid on desktop) */}
+          <section aria-label="Library" className="space-y-3.5 md:space-y-4 pt-1">
+            <h2 className="text-[18px] md:text-[20px] font-bold text-white tracking-tight">Library</h2>
 
             {/* Clean Single-Line Filter Chips */}
             <div
               role="tablist"
               aria-label="Filter library"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 md:mx-0 px-4 md:px-0"
             >
               <button
                 type="button"
@@ -899,15 +927,15 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="space-y-3.5">
+              <div className="space-y-3.5 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-5">
                 {libraryRows.map((row) => (
                   <div
                     key={row.id}
                     onClick={() => onNotify(`Opened ${row.title}`)}
-                    className="flex items-center gap-3.5 group cursor-pointer"
+                    className="flex md:flex-col md:items-stretch items-center gap-3.5 md:gap-2.5 group cursor-pointer"
                   >
                     {/* Stacked Playlist Thumbnail */}
-                    <div className="w-[132px] sm:w-[144px] shrink-0">
+                    <div className="w-[132px] sm:w-[144px] md:w-full shrink-0">
                       <div className="h-[3px] mx-2.5 rounded-t-full bg-white/25" />
                       <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-[#1E1E1E] border border-white/[0.08]">
                         {row.thumbnailUrl ? (
@@ -929,28 +957,29 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Title & Subtitle */}
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-[14px] font-semibold text-white leading-snug truncate">
-                        {row.title}
-                      </h3>
-                      <p className="text-[12px] text-[#AAAAAA] mt-0.5 truncate">
-                        {row.subtitle}
-                      </p>
-                    </div>
+                    {/* Title, Subtitle & More Button */}
+                    <div className="flex-1 min-w-0 flex items-center md:items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[14px] font-semibold text-white leading-snug truncate">
+                          {row.title}
+                        </h3>
+                        <p className="text-[12px] text-[#AAAAAA] mt-0.5 truncate">
+                          {row.subtitle}
+                        </p>
+                      </div>
 
-                    {/* More Button */}
-                    <button
-                      type="button"
-                      aria-label={`More options for ${row.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveActionMenu({ id: row.id, title: row.title });
-                      }}
-                      className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-[#AAAAAA] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                    >
-                      <MoreVertical className="w-4 h-4" />
-                    </button>
+                      <button
+                        type="button"
+                        aria-label={`More options for ${row.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveActionMenu({ id: row.id, title: row.title });
+                        }}
+                        className="min-w-[44px] min-h-[44px] md:min-w-[32px] md:min-h-[32px] -mr-2 md:-mr-1 rounded-full flex items-center justify-center text-[#AAAAAA] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -958,10 +987,10 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           </section>
         </div>
 
-        {/* Crisp Bottom Navigation Bar (Home, Shorts, Create +, You) — No Android system bar */}
+        {/* Crisp Mobile Bottom Navigation Bar (hidden on md+ desktops/laptops) */}
         <nav
           aria-label="Mobile primary navigation"
-          className="sticky bottom-0 z-30 min-h-[60px] pb-[env(safe-area-inset-bottom)] bg-[#0F0F0F]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-4 items-center shrink-0 px-1"
+          className="md:hidden sticky bottom-0 z-30 min-h-[60px] pb-[env(safe-area-inset-bottom)] bg-[#0F0F0F]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-4 items-center shrink-0 px-1"
         >
           <button
             type="button"
@@ -1005,17 +1034,17 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           </button>
         </nav>
 
-        {/* Accounts Switcher Bottom Sheet */}
+        {/* Accounts Switcher Bottom Sheet (centered modal on desktop) */}
         {showAccountsSheet && (
           <div
-            className="fixed md:absolute inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
             onClick={() => setShowAccountsSheet(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-3xl bg-[#212121] border-t border-white/10 p-4 pb-6 space-y-3"
+              className="w-full md:max-w-md rounded-t-3xl md:rounded-2xl bg-[#212121] border-t md:border border-white/10 p-4 pb-6 space-y-3 shadow-2xl"
             >
-              <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-1" />
+              <div className="md:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-1" />
               <div className="flex items-center justify-between px-1">
                 <h3 className="text-base font-semibold text-white">Accounts</h3>
                 <button
@@ -1084,17 +1113,17 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           </div>
         )}
 
-        {/* Notifications Sheet */}
+        {/* Notifications Sheet (centered modal on desktop) */}
         {showNotificationsSheet && (
           <div
-            className="fixed md:absolute inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
             onClick={() => setShowNotificationsSheet(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-3xl bg-[#212121] border-t border-white/10 p-4 pb-6 space-y-3"
+              className="w-full md:max-w-md rounded-t-3xl md:rounded-2xl bg-[#212121] border-t md:border border-white/10 p-4 pb-6 space-y-3 shadow-2xl"
             >
-              <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-1" />
+              <div className="md:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-1" />
               <div className="flex items-center justify-between px-1">
                 <h3 className="text-base font-semibold text-white">Notifications</h3>
                 <button
@@ -1119,17 +1148,17 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           </div>
         )}
 
-        {/* 2026 Recap Summary Sheet */}
+        {/* 2026 Recap Summary Sheet (centered modal on desktop) */}
         {showRecapModal && (
           <div
-            className="fixed md:absolute inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
             onClick={() => setShowRecapModal(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-3xl bg-[#1D2225] border-t border-white/12 p-5 pb-7 space-y-4"
+              className="w-full md:max-w-md rounded-t-3xl md:rounded-2xl bg-[#1D2225] border-t md:border border-white/12 p-5 pb-7 space-y-4 shadow-2xl"
             >
-              <div className="w-10 h-1 rounded-full bg-white/25 mx-auto" />
+              <div className="md:hidden w-10 h-1 rounded-full bg-white/25 mx-auto" />
               <div className="flex items-center gap-3">
                 <Recap2026Badge />
                 <div className="flex-1">
@@ -1165,17 +1194,17 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           </div>
         )}
 
-        {/* Get Premium Sheet */}
+        {/* Get Premium Sheet (centered modal on desktop) */}
         {showPremiumModal && (
           <div
-            className="fixed md:absolute inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
             onClick={() => setShowPremiumModal(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-3xl bg-[#212121] border-t border-white/10 p-5 pb-7 space-y-4"
+              className="w-full md:max-w-md rounded-t-3xl md:rounded-2xl bg-[#212121] border-t md:border border-white/10 p-5 pb-7 space-y-4 shadow-2xl"
             >
-              <div className="w-10 h-1 rounded-full bg-white/25 mx-auto" />
+              <div className="md:hidden w-10 h-1 rounded-full bg-white/25 mx-auto" />
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <span className="w-9 h-9 rounded-full bg-[#FF0033]/15 text-[#FF0033] flex items-center justify-center">
@@ -1213,17 +1242,17 @@ export const YouLibraryMobileView: React.FC<YouLibraryMobileViewProps> = ({
           </div>
         )}
 
-        {/* Contextual Action Sheet (3-dot menu on History / Library items) */}
+        {/* Contextual Action Sheet (centered modal on desktop) */}
         {activeActionMenu && (
           <div
-            className="fixed md:absolute inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
             onClick={() => setActiveActionMenu(null)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-3xl bg-[#212121] border-t border-white/10 p-4 pb-6 space-y-1.5"
+              className="w-full md:max-w-sm rounded-t-3xl md:rounded-2xl bg-[#212121] border-t md:border border-white/10 p-4 pb-6 space-y-1.5 shadow-2xl"
             >
-              <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-2" />
+              <div className="md:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-2" />
               <div className="px-3 pb-2 text-xs font-medium text-[#AAAAAA] truncate border-b border-white/10">
                 {activeActionMenu.title}
               </div>

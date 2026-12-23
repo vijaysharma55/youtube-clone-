@@ -45,7 +45,7 @@ export const TrendingView: React.FC<TrendingViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+    <div className="w-full max-w-none px-4 md:px-6 lg:px-8 py-6 space-y-6">
       {/* Trending Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#212121]">
         <div className="flex items-center gap-4">

@@ -149,7 +149,7 @@ export const ChannelProfileView: React.FC<ChannelProfileViewProps> = ({
 
   if (initialMode === 'ui-kit') {
     return (
-      <div className="w-full max-w-[1284px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-12 space-y-10 bg-[#0F0F0F] text-white">
+      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 pt-3 pb-12 space-y-10 bg-[#0F0F0F] text-white">
         <ChannelProfileHeader
           title={channelProfile.title}
           handle={channelProfile.handle}
@@ -213,7 +213,7 @@ export const ChannelProfileView: React.FC<ChannelProfileViewProps> = ({
   }
 
   return (
-    <div className="w-full max-w-[1284px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-12 space-y-5 bg-[#0F0F0F] text-white">
+    <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 pt-3 pb-12 space-y-5 bg-[#0F0F0F] text-white">
       <ChannelProfileHeader
         title={channelProfile.title}
         handle={channelProfile.handle}

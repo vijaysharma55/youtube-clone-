@@ -94,10 +94,10 @@ interface SettingRowProps {
 }
 
 const SettingRow: React.FC<SettingRowProps> = ({ title, description, control }) => (
-  <div className="flex items-start justify-between gap-6 py-4 border-b border-[#272727] last:border-b-0">
+  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-6 py-4 border-b border-[#272727] last:border-b-0">
     <div className="min-w-0 space-y-1">
       <div className="text-[14px] font-medium text-[#f1f1f1]">{title}</div>
-      <p className="text-[12px] text-[#aaaaaa] leading-relaxed max-w-xl">{description}</p>
+      <p className="text-[12px] text-[#aaaaaa] leading-relaxed max-w-2xl">{description}</p>
     </div>
     <div className="shrink-0 pt-0.5">{control}</div>
   </div>
@@ -187,7 +187,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
 
   return (
-    <div className="w-full max-w-[1320px] mx-auto px-4 md:px-8 py-6 text-[#f1f1f1]">
+    <div className="w-full max-w-none px-4 md:px-6 lg:px-8 py-6 text-[#f1f1f1]">
       {/* Mobile Header / Back */}
       <div className="flex items-center justify-between gap-4 mb-6 pb-4 border-b border-[#272727]">
         <div className="flex items-center gap-3">
@@ -246,7 +246,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </nav>
 
         {/* Right Content Area */}
-        <div className="flex-1 min-w-0 max-w-3xl">
+        <div className="flex-1 min-w-0 max-w-none">
           {/* 1. ACCOUNT */}
           {activeSection === 'account' && (
             <section className="space-y-6">

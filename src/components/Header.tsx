@@ -119,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
   }, [mobileSearchOpen]);
 
   return (
-    <header className="sticky top-0 z-40 h-14 bg-[#0f0f0f] border-b border-[#212121] px-2.5 md:px-4 flex items-center justify-between gap-2 md:gap-4">
+    <header className="sticky top-0 z-40 w-full shrink-0 h-14 bg-[#0f0f0f] border-b border-[#212121] px-2.5 md:px-4 flex items-center justify-between gap-2 md:gap-4">
       {/* Mobile Full-Width Search Overlay Bar */}
       {mobileSearchOpen ? (
         <div className="flex md:hidden items-center gap-2 w-full">
@@ -193,7 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Middle zone: Desktop Search bar with voice search */}
       <div className="hidden md:flex flex-1 max-w-2xl items-center justify-center gap-2">
-        <div className="flex items-center w-full max-w-lg">
+        <div className="flex items-center w-full max-w-xl lg:max-w-2xl">
           <div className="relative flex items-center w-full">
             <input
               type="text"
