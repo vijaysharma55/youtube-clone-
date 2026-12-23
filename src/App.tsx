@@ -83,6 +83,9 @@ export default function App() {
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const lastBreakpointRef = useRef<'mobile' | 'tablet' | 'desktop'>(
     typeof window === 'undefined'
       ? 'desktop'
@@ -189,6 +192,7 @@ export default function App() {
         w >= 1024 ? 'desktop' : w >= 768 ? 'tablet' : 'mobile';
       if (next !== lastBreakpointRef.current) {
         lastBreakpointRef.current = next;
+        setIsMobileViewport(next === 'mobile');
         if (next === 'mobile') {
           setSidebarExpanded(false);
         } else if (next === 'desktop' && !selectedVideoRef.current) {
@@ -1488,8 +1492,7 @@ export default function App() {
               onRemoveExternalVideo={handleRemoveExternalVideo}
             />
           ) : activeNav === 'you' ? (
-            <>
-              {/* Strictly mobile-only You / Library UI (< 768px) */}
+            isMobileViewport ? (
               <div className="md:hidden">
                 <YouLibraryMobileView
                   uploadedVideos={publicVideos}
@@ -1531,8 +1534,7 @@ export default function App() {
                   onNotify={notify}
                 />
               </div>
-
-              {/* Full-width Desktop You / Library layout (>= 768px) */}
+            ) : (
               <div className="hidden md:block w-full max-w-none">
                 <LibraryView
                   viewMode="library"
@@ -1546,7 +1548,7 @@ export default function App() {
                   onOpenDesignSystem={() => setIsDesignSystemOpen(true)}
                 />
               </div>
-            </>
+            )
           ) : activeNav === 'profile' || activeNav === 'channel' || activeNav === 'ui-kit' || activeNav.startsWith('channel-') ? (
             <ChannelProfileView
               videos={publicVideos}
