@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { ArrowLeft, ShieldOff, VideoOff } from 'lucide-react';
 import { Video } from '../data/mockData';
 
 interface InteractivePlayerProps {
@@ -13,6 +14,9 @@ interface InteractivePlayerProps {
   onEnded: () => void;
   onClick: () => void;
   aspectRatio?: '16/9' | '9/16';
+  forceUnavailable?: boolean;
+  onRetryExternal?: () => void;
+  onBackToFeed?: () => void;
 }
 
 export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
@@ -26,7 +30,9 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
   onTimeUpdate,
   onEnded,
   onClick,
-  aspectRatio = '16/9'
+  aspectRatio = '16/9',
+  forceUnavailable = false,
+  onBackToFeed
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -35,26 +41,15 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
   const thumbnailImgRef = useRef<HTMLImageElement | null>(null);
   const [, setImageLoaded] = useState(false);
 
-  // Resolve authentic YouTube Video ID
-  const getYouTubeId = (v: Video): string | null => {
-    if (v.youtubeId) return v.youtubeId;
-    const thumbMatch = v.thumbnail?.match(/\/vi\/([a-zA-Z0-9_-]{11})\//);
-    if (thumbMatch && thumbMatch[1]) return thumbMatch[1];
-    const urlMatch = v.videoUrl?.match(/(?:v=|embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    if (urlMatch && urlMatch[1]) return urlMatch[1];
-    return null;
-  };
+  const isAdminDisabled = video.isEnabled === false;
 
-  const ytId = getYouTubeId(video);
-
-  const isDirectVideo =
-    !ytId &&
-    Boolean(
-      video.isLocalUpload ||
-        video.videoUrl?.startsWith('blob:') ||
-        video.videoUrl?.startsWith('data:video/') ||
-        /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(video.videoUrl || '')
-    );
+  const isDirectVideo = Boolean(
+    video.videoUrl &&
+      (video.isLocalUpload ||
+        video.videoUrl.startsWith('blob:') ||
+        video.videoUrl.startsWith('data:video/') ||
+        /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(video.videoUrl))
+  );
 
   // Sync play/pause for direct HTML5 video
   useEffect(() => {
@@ -83,14 +78,14 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
     if (!isDirectVideo) return;
     const el = videoRef.current;
     if (!el || !Number.isFinite(currentTime)) return;
-    if (Math.abs(el.currentTime - currentTime) > 1.25) {
+    if (Math.abs(el.currentTime - currentTime) > 0.5 || (currentTime === 0 && el.currentTime > 0.25)) {
       el.currentTime = Math.max(0, Math.min(currentTime, el.duration || currentTime));
     }
   }, [isDirectVideo, currentTime]);
 
-  // Load thumbnail image for canvas fallback
+  // Load thumbnail image for canvas fallback (e.g. live stream preview)
   useEffect(() => {
-    if (ytId || isDirectVideo) return;
+    if (isDirectVideo || !video.thumbnail) return;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.src = video.thumbnail;
@@ -102,11 +97,11 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
       thumbnailImgRef.current = null;
       setImageLoaded(true);
     };
-  }, [video.thumbnail, ytId, isDirectVideo]);
+  }, [video.thumbnail, isDirectVideo]);
 
-  // Main 60fps Canvas Render Loop (Fallback)
+  // Main 60fps Canvas Render Loop (Fallback for live streams without recorded file)
   useEffect(() => {
-    if (ytId || isDirectVideo) return;
+    if (isDirectVideo || (!video.isLive && !video.thumbnail)) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -185,25 +180,36 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [isPlaying, playbackSpeed, duration, video, onEnded, onTimeUpdate, aspectRatio, ytId, isDirectVideo, currentTime]);
+  }, [isPlaying, playbackSpeed, duration, video, onEnded, onTimeUpdate, aspectRatio, isDirectVideo, currentTime]);
 
-  // If YouTube Video ID exists, render authentic YouTube Embed Player
-  if (ytId) {
+  if (isAdminDisabled) {
     return (
-      <div className="relative w-full h-full bg-black overflow-hidden flex items-center justify-center">
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${ytId}`}
-          title={video.title}
-          className="w-full h-full border-0 absolute inset-0 z-10"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        />
+      <div className="relative w-full h-full bg-[#121212] flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <div className="w-14 h-14 rounded-full bg-[#e1002d]/15 text-[#ff6b6b] flex items-center justify-center">
+          <ShieldOff className="w-7 h-7" />
+        </div>
+        <h3 className="text-base sm:text-lg font-semibold text-white">
+          Video disabled
+        </h3>
+        <p className="text-xs sm:text-sm text-[#aaaaaa] max-w-md">
+          This uploaded video has been temporarily disabled by a WeTube administrator.
+        </p>
+        {onBackToFeed && (
+          <button
+            type="button"
+            onClick={onBackToFeed}
+            className="mt-2 px-5 py-2 rounded-full bg-white hover:bg-[#e5e5e5] text-[#0f0f0f] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to WeTube feed
+          </button>
+        )}
       </div>
     );
   }
 
-  // Real HTML5 Video Player for Uploaded Local Videos / Direct Media Files
-  if (isDirectVideo) {
+  // Real HTML5 Video Player for Uploaded Local Videos
+  if (isDirectVideo && !forceUnavailable) {
     return (
       <div
         onClick={onClick}
@@ -231,7 +237,33 @@ export const InteractivePlayer: React.FC<InteractivePlayerProps> = ({
     );
   }
 
-  // Fallback Canvas player
+  if (!video.isLive && !isDirectVideo) {
+    return (
+      <div className="relative w-full h-full bg-[#121212] flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <div className="w-14 h-14 rounded-full bg-[#272727] text-[#aaaaaa] flex items-center justify-center">
+          <VideoOff className="w-7 h-7" />
+        </div>
+        <h3 className="text-base sm:text-lg font-semibold text-white">
+          Video source unavailable
+        </h3>
+        <p className="text-xs sm:text-sm text-[#aaaaaa] max-w-md">
+          Upload a local video file to play it directly in WeTube.
+        </p>
+        {onBackToFeed && (
+          <button
+            type="button"
+            onClick={onBackToFeed}
+            className="mt-2 px-5 py-2 rounded-full bg-white hover:bg-[#e5e5e5] text-[#0f0f0f] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to feed
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // Fallback Canvas player for user-created live streams
   return (
     <div 
       onClick={onClick}

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Flame, Play, Clock, CheckCircle2, LayoutGrid, List, Sparkles, TrendingUp } from 'lucide-react';
+import { Flame, Play, Clock, CheckCircle2, LayoutGrid, List, TrendingUp, Upload } from 'lucide-react';
 import { Video } from '../data/mockData';
 import { VideoCard } from './VideoCard';
 
@@ -8,18 +8,20 @@ interface TrendingViewProps {
   onSelectVideo: (video: Video) => void;
   onToggleWatchLater: (video: Video) => void;
   watchLaterVideos: Video[];
+  onOpenUpload?: () => void;
 }
 
 export const TrendingView: React.FC<TrendingViewProps> = ({
   videos,
   onSelectVideo,
   onToggleWatchLater,
-  watchLaterVideos
+  watchLaterVideos,
+  onOpenUpload
 }) => {
   const [selectedSubTab, setSelectedSubTab] = useState<'Now' | 'Music' | 'Gaming' | 'Tech' | 'Science'>('Now');
   const [layoutMode, setLayoutMode] = useState<'list' | 'grid'>('list');
 
-  // Sort MOCK_VIDEOS strictly by view count descending
+  // Sort uploaded videos strictly by view count descending
   const trendingVideos = useMemo(() => {
     let list = [...videos].sort((a, b) => b.views - a.views);
 
@@ -71,7 +73,7 @@ export const TrendingView: React.FC<TrendingViewProps> = ({
           <div className="bg-[#1f1f1f] p-1 rounded-full border border-[#272727] flex items-center">
             <button
               onClick={() => setLayoutMode('list')}
-              title="List view (Classic YouTube Trending)"
+              title="List view"
               className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors ${
                 layoutMode === 'list'
                   ? 'bg-white text-black font-semibold'
@@ -110,7 +112,7 @@ export const TrendingView: React.FC<TrendingViewProps> = ({
           return (
             <button
               key={tab.id}
-              onClick={() => setSelectedSubTab(tab.id as any)}
+              onClick={() => setSelectedSubTab(tab.id as 'Now' | 'Music' | 'Gaming' | 'Tech' | 'Science')}
               className={`h-8 px-4 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
                 isActive
                   ? 'bg-white text-[#0f0f0f] font-semibold shadow-sm'
@@ -125,10 +127,26 @@ export const TrendingView: React.FC<TrendingViewProps> = ({
 
       {/* Empty State */}
       {trendingVideos.length === 0 ? (
-        <div className="py-20 text-center space-y-3 bg-[#161616] rounded-[20px] border border-[#272727] p-8">
-          <Flame className="w-12 h-12 text-[#ff4e00] mx-auto opacity-70" />
-          <h3 className="text-base font-medium text-white">No trending videos in this category</h3>
-          <p className="text-xs text-[#aaaaaa]">Switch to "Now" to view overall highest-ranked videos.</p>
+        <div className="py-20 flex flex-col items-center justify-center text-center space-y-3 bg-[#161616] rounded-[20px] border border-[#272727] p-8">
+          <Flame className="w-12 h-12 text-[#ff4e00] opacity-80" />
+          <h3 className="text-base font-medium text-white">
+            {videos.length === 0 ? 'No videos uploaded yet' : 'No trending videos in this category'}
+          </h3>
+          <p className="text-xs text-[#aaaaaa] max-w-sm">
+            {videos.length === 0
+              ? 'Upload videos to see trending rankings across WeTube.'
+              : 'Switch to "Now" or upload a new video to populate this category.'}
+          </p>
+          {onOpenUpload && (
+            <button
+              type="button"
+              onClick={onOpenUpload}
+              className="mt-2 h-10 px-5 rounded-full bg-[#ff0033] hover:bg-[#e1002d] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Upload Video</span>
+            </button>
+          )}
         </div>
       ) : layoutMode === 'grid' ? (
         /* Grid Layout Mode */

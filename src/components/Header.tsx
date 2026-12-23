@@ -3,8 +3,8 @@ import {
   Menu, Search, Mic, Video, Bell, Sparkles, X,
   Upload, Radio, Settings, Check, LogOut, PlaySquare,
   ChevronRight, ChevronLeft, Moon, Sun, Monitor, Globe,
-  MapPin, Shield, Keyboard, HelpCircle, MessageSquareWarning,
-  Users
+  MapPin, Shield, ShieldCheck, Keyboard, HelpCircle, MessageSquareWarning,
+  Users, User, ArrowLeft
 } from 'lucide-react';
 import {
   YouTubeSettings,
@@ -28,6 +28,10 @@ interface HeaderProps {
   onNavigateChannel: () => void;
   onOpenUpload: () => void;
   onOpenGoLive: () => void;
+  onOpenStudio: () => void;
+  onOpenAdmin?: () => void;
+  onOpenYouLibrary?: () => void;
+  adminOpenReportsCount?: number;
   settings: YouTubeSettings;
   onUpdateSettings: (updater: (prev: YouTubeSettings) => YouTubeSettings) => void;
   onNotify: (message: string) => void;
@@ -45,11 +49,16 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateChannel,
   onOpenUpload,
   onOpenGoLive,
+  onOpenStudio,
+  onOpenAdmin,
+  onOpenYouLibrary,
+  adminOpenReportsCount = 0,
   settings,
   onUpdateSettings,
   onNotify
 }) => {
   const [isListening, setIsListening] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -59,6 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
   const createMenuRef = useRef<HTMLDivElement>(null);
   const notifMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   const activeAccount = getActiveAccount(settings);
 
@@ -102,21 +112,71 @@ export const Header: React.FC<HeaderProps> = ({
       ? 'Light'
       : 'Device theme';
 
+  useEffect(() => {
+    if (mobileSearchOpen) {
+      setTimeout(() => mobileSearchInputRef.current?.focus(), 40);
+    }
+  }, [mobileSearchOpen]);
+
   return (
-    <header className="sticky top-0 z-40 h-14 bg-[#0f0f0f] border-b border-[#212121] px-4 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 h-14 bg-[#0f0f0f] border-b border-[#212121] px-2.5 md:px-4 flex items-center justify-between gap-2 md:gap-4">
+      {/* Mobile Full-Width Search Overlay Bar */}
+      {mobileSearchOpen ? (
+        <div className="flex md:hidden items-center gap-2 w-full">
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(false)}
+            aria-label="Close search"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="relative flex-1 min-w-0">
+            <input
+              ref={mobileSearchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search Wetube..."
+              className="w-full h-10 pl-4 pr-9 bg-[#121212] text-[#f1f1f1] placeholder-[#717171] text-sm rounded-full border border-[#303030] focus:border-[#2d98e1] focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#717171] hover:text-[#f1f1f1] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleVoiceSearch}
+            aria-label="Search with voice"
+            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+              isListening ? 'bg-[#2d98e1] text-white' : 'bg-[#222222] text-[#f1f1f1]'
+            }`}
+          >
+            <Mic className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
+        <>
       {/* Left zone: Menu Toggle & Brand Wordmark */}
-      <div className="flex items-center gap-4 shrink-0">
+      <div className="flex items-center gap-2 md:gap-4 shrink-0 min-w-0">
         <button
           onClick={onToggleSidebar}
           aria-label="Toggle navigation menu"
-          className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors cursor-pointer"
+          className="w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors cursor-pointer shrink-0"
         >
           <Menu className="w-5 h-5" />
         </button>
 
         <button
           onClick={onNavigateHome}
-          className="flex items-center gap-1.5 focus:outline-none group cursor-pointer"
+          className="flex items-center gap-1.5 focus:outline-none group cursor-pointer shrink-0"
         >
           {/* YouTube red badge play icon */}
           <div className="relative flex items-center justify-center w-8 h-5.5 bg-[#ff0000] rounded-[6px] shadow-sm group-hover:scale-105 transition-transform">
@@ -131,8 +191,8 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
       </div>
 
-      {/* Middle zone: Search bar with voice search */}
-      <div className="flex-1 max-w-2xl flex items-center justify-center gap-2">
+      {/* Middle zone: Desktop Search bar with voice search */}
+      <div className="hidden md:flex flex-1 max-w-2xl items-center justify-center gap-2">
         <div className="flex items-center w-full max-w-lg">
           <div className="relative flex items-center w-full">
             <input
@@ -173,7 +233,7 @@ export const Header: React.FC<HeaderProps> = ({
           title="Search with your voice"
           className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
             isListening
-              ? 'bg-[#2d98e1] text-white animate-pulse'
+              ? 'bg-[#2d98e1] text-white'
               : 'bg-[#222222] hover:bg-[#272727] text-[#f1f1f1]'
           }`}
         >
@@ -181,15 +241,25 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
       </div>
 
-      {/* Right zone: Actions, Design System Inspector, Create, Notifs, Profile */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Right zone: Mobile Search, Design System Inspector, Create, Notifs, Profile */}
+      <div className="flex items-center gap-1 md:gap-2 shrink-0">
+        {/* Mobile Search Trigger */}
+        <button
+          type="button"
+          onClick={() => setMobileSearchOpen(true)}
+          aria-label="Search"
+          className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-[#f1f1f1] hover:bg-[#272727] transition-colors cursor-pointer"
+        >
+          <Search className="w-5 h-5" />
+        </button>
+
         {/* Design System Spec Pill Button */}
         <button
           onClick={onOpenDesignSystem}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#2d98e1] bg-[#2d98e1]/10 hover:bg-[#2d98e1]/20 border border-[#2d98e1]/30 transition-colors cursor-pointer"
-          title="Open extracted YouTube Design System tokens"
+          className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-[50px] text-xs font-medium text-[#f1f1f1] bg-[#1f1f1f] hover:bg-[#282828] border border-[#878787]/40 transition-colors cursor-pointer ds-active-press"
+          title="Open Crimson Design System tokens"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5 text-[#ff0033]" />
           <span>Design Tokens</span>
         </button>
 
@@ -198,9 +268,9 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={() => setShowCreateMenu(!showCreateMenu)}
             aria-label="Create content"
-            className="h-9 px-3 rounded-full flex items-center gap-1.5 bg-[#222222] hover:bg-[#272727] text-[#f1f1f1] text-xs font-medium transition-colors cursor-pointer"
+            className="w-10 h-10 md:w-auto md:h-9 md:px-3 rounded-full flex items-center justify-center gap-1.5 md:bg-[#222222] hover:bg-[#272727] text-[#f1f1f1] text-xs font-medium transition-colors cursor-pointer"
           >
-            <Video className="w-4 h-4" />
+            <Video className="w-5 h-5 md:w-4 md:h-4" />
             <span className="hidden md:inline">Create</span>
           </button>
 
@@ -249,7 +319,7 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 bg-[#212121] border border-[#303030] rounded-[18px] py-3 shadow-2xl z-50">
+            <div className="fixed md:absolute right-2 md:right-0 top-14 md:top-auto md:mt-2 w-[calc(100vw-1rem)] max-w-80 bg-[#212121] border border-[#303030] rounded-[18px] py-3 shadow-2xl z-50">
               <div className="flex items-center justify-between px-4 pb-2 border-b border-[#303030]">
                 <span className="text-sm font-medium text-white">Notifications</span>
                 <button
@@ -309,7 +379,7 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-72 bg-[#212121] border border-[#303030] rounded-[18px] py-2 shadow-2xl z-50 text-[#f1f1f1] max-h-[82vh] overflow-y-auto">
+            <div className="fixed md:absolute right-2 md:right-0 top-14 md:top-auto md:mt-2 w-[calc(100vw-1rem)] max-w-72 bg-[#212121] border border-[#303030] rounded-[18px] py-2 shadow-2xl z-50 text-[#f1f1f1] max-h-[82vh] overflow-y-auto">
               {/* ROOT MENU */}
               {profileSubmenu === 'root' && (
                 <>
@@ -340,6 +410,18 @@ export const Header: React.FC<HeaderProps> = ({
 
                   {/* Account Actions */}
                   <div className="py-1.5 border-b border-[#303030] text-[13px]">
+                    {onOpenYouLibrary && (
+                      <button
+                        onClick={() => {
+                          onOpenYouLibrary();
+                          closeUserMenu();
+                        }}
+                        className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <User className="w-4.5 h-4.5 text-[#DEF1F7] shrink-0" />
+                        <span>You / Library</span>
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         onOpenDesignSystem();
@@ -352,7 +434,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </button>
                     <button
                       onClick={() => {
-                        onNotify(`Wetube Studio opened for ${activeAccount.name}`);
+                        onOpenStudio();
                         closeUserMenu();
                       }}
                       className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center gap-3 transition-colors cursor-pointer"
@@ -360,6 +442,25 @@ export const Header: React.FC<HeaderProps> = ({
                       <PlaySquare className="w-4.5 h-4.5 text-[#aaaaaa] shrink-0" />
                       <span>Wetube Studio</span>
                     </button>
+                    {onOpenAdmin && (
+                      <button
+                        onClick={() => {
+                          onOpenAdmin();
+                          closeUserMenu();
+                        }}
+                        className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <ShieldCheck className="w-4.5 h-4.5 text-[#3ea6ff] shrink-0" />
+                          <span>Admin Console</span>
+                        </span>
+                        {adminOpenReportsCount > 0 && (
+                          <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-[#e1002d] text-white text-[10px] font-bold flex items-center justify-center">
+                            {adminOpenReportsCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
                     <button
                       onClick={() => setProfileSubmenu('accounts')}
                       className="w-full px-4 py-2 text-left hover:bg-[#2f2f2f] flex items-center justify-between transition-colors cursor-pointer"
@@ -701,6 +802,8 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
       </div>
+        </>
+      )}
     </header>
   );
 };

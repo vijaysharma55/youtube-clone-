@@ -38,7 +38,7 @@ export const FilterChips: React.FC<FilterChipsProps> = ({
   };
 
   return (
-    <div className="relative sticky top-14 z-30 bg-[#0f0f0f] py-3 px-4 flex items-center border-b border-[#212121]/50">
+    <div className="sticky top-0 z-30 bg-[#0f0f0f] py-3 px-4 flex items-center border-b border-[#212121]/50">
       {/* Left scroll chevron */}
       {showLeftScroll && (
         <div className="absolute left-2 z-10 flex items-center pr-4 bg-gradient-to-r from-[#0f0f0f] via-[#0f0f0f] to-transparent">

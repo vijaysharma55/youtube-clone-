@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, Clock, ThumbsUp, Trash2, Play, Sparkles } from 'lucide-react';
+import { Clock, Play, Upload } from 'lucide-react';
 import { Video } from '../data/mockData';
 import { VideoCard } from './VideoCard';
 
@@ -9,6 +9,7 @@ interface LibraryViewProps {
   onSelectVideo: (video: Video) => void;
   onToggleWatchLater: (video: Video) => void;
   allVideos: Video[];
+  onOpenUpload?: () => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -16,7 +17,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   watchLaterVideos,
   onSelectVideo,
   onToggleWatchLater,
-  allVideos
+  allVideos,
+  onOpenUpload
 }) => {
   const getTitle = () => {
     switch (viewMode) {
@@ -68,10 +70,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {displayVideos.length === 0 ? (
         <div className="py-20 flex flex-col items-center justify-center text-center space-y-3 bg-[#161616] rounded-[20px] border border-[#272727] p-8">
           <Clock className="w-12 h-12 text-[#2d98e1]" />
-          <h3 className="text-base font-medium text-white">No videos saved yet</h3>
+          <h3 className="text-base font-medium text-white">
+            {allVideos.length === 0 ? 'No videos uploaded yet' : 'No videos saved yet'}
+          </h3>
           <p className="text-xs text-[#aaaaaa] max-w-sm">
-            Save videos to watch later by hovering over video thumbnails and clicking the clock icon.
+            {allVideos.length === 0
+              ? 'Upload your first video on WeTube to start building your library.'
+              : 'Save videos to watch later by hovering over video thumbnails and clicking the clock icon.'}
           </p>
+          {onOpenUpload && (
+            <button
+              type="button"
+              onClick={onOpenUpload}
+              className="mt-2 h-10 px-5 rounded-full bg-[#ff0033] hover:bg-[#e1002d] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Upload Video</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">

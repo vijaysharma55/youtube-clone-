@@ -36,6 +36,8 @@ import {
   getActiveAccount,
 } from '../types/settings';
 
+import { Video } from '../data/mockData';
+
 interface SettingsViewProps {
   settings: YouTubeSettings;
   activeSection: SettingsSection;
@@ -44,6 +46,9 @@ interface SettingsViewProps {
   onBack: () => void;
   onNotify: (message: string) => void;
   onOpenDesignSystem: () => void;
+  externalVideos?: Video[];
+  onToggleExternalVideo?: (videoId: string) => void;
+  onRemoveExternalVideo?: (videoId: string) => void;
 }
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -106,6 +111,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onBack,
   onNotify,
   onOpenDesignSystem,
+  externalVideos,
+  onToggleExternalVideo,
+  onRemoveExternalVideo,
 }) => {
   const activeAccount = getActiveAccount(settings);
   const [editingProfile, setEditingProfile] = useState(false);

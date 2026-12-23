@@ -1,22 +1,29 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { CheckCircle2, Clock, ListPlus, MoreVertical, Share2, Bookmark, EyeOff } from 'lucide-react';
+import { CheckCircle2, Clock, ListPlus, Play } from 'lucide-react';
 import { Video } from '../data/mockData';
+import { CardContextMenu, CardMenuActionId } from './CardContextMenu';
 
 interface VideoCardProps {
   video: Video;
   onSelectVideo: (video: Video) => void;
   onToggleWatchLater?: (video: Video) => void;
   isWatchLater?: boolean;
+  /** 'feed' includes channel avatar & hover preview; 'channel' matches Channel Videos Grid card anatomy */
+  variant?: 'feed' | 'channel';
+  onMenuAction?: (actionId: CardMenuActionId, video: Video) => void;
+  onSelectChannel?: (channel: Video['channel']) => void;
 }
 
 export const VideoCard: React.FC<VideoCardProps> = ({
   video,
   onSelectVideo,
   onToggleWatchLater,
-  isWatchLater = false
+  isWatchLater = false,
+  variant = 'feed',
+  onMenuAction,
+  onSelectChannel
 }) => {
   const [isHovered, setIsHovered] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
   const [isChannelHovered, setIsChannelHovered] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
@@ -70,6 +77,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     return `${views} views`;
   };
 
+  const formatCompactViews = (views: number) => {
+    if (views >= 1000000) return `${(views / 1000000).toFixed(1)}M`;
+    if (views >= 1000) return `${(views / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(views);
+  };
+
   const handleWatchLaterClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (onToggleWatchLater) {
@@ -79,13 +92,93 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     setTimeout(() => setSavedNotice(null), 1500);
   };
 
+  if (variant === 'channel') {
+    return (
+      <article
+        onClick={() => onSelectVideo(video)}
+        className="flex flex-col group cursor-pointer"
+      >
+        {/* 16:9 Thumbnail Container */}
+        <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-[#181818]">
+          <img
+            src={video.thumbnail}
+            alt={video.title}
+            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200 ease-out"
+            referrerPolicy="no-referrer"
+            loading="lazy"
+          />
+
+          {/* Bottom-right Duration Badge */}
+          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-white text-[12px] font-medium leading-none tabular-nums">
+            {video.duration}
+          </span>
+
+          {savedNotice && (
+            <div className="absolute inset-x-0 bottom-3 flex justify-center z-20 animate-fade-in pointer-events-none">
+              <span className="px-3 py-1 rounded-full bg-[#181818]/95 border border-white/15 text-white text-xs font-medium shadow-lg">
+                {savedNotice}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Below Thumbnail Row */}
+        <div className="mt-2.5 flex justify-between items-start gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h3
+              title={video.title}
+              className="text-[15px] sm:text-[16px] font-semibold leading-[1.35] text-white line-clamp-2"
+            >
+              {video.title}
+            </h3>
+            <div className="flex items-center gap-1.5 text-[13px] sm:text-[14px] font-normal text-[#AAAAAA]">
+              <Play className="w-3.5 h-3.5 shrink-0 stroke-[1.75]" aria-hidden="true" />
+              <span className="tabular-nums">{formatCompactViews(video.views)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{video.uploadedAt}</span>
+            </div>
+          </div>
+
+          <div className="shrink-0 -mr-1.5" onClick={(e) => e.stopPropagation()}>
+            <CardContextMenu
+              isWatchLater={isWatchLater}
+              ariaLabel="More options"
+              triggerClassName="bg-transparent hover:bg-[#272727] text-[#AAAAAA] hover:text-white"
+              iconClassName="w-5 h-5"
+              menuClassName="bg-[#181818]"
+              onAction={(actionId) => {
+                if (onMenuAction) {
+                  onMenuAction(actionId, video);
+                  return;
+                }
+                if (actionId === 'watch-later') {
+                  onToggleWatchLater?.(video);
+                  setSavedNotice(isWatchLater ? 'Removed from Watch Later' : 'Saved to Watch Later');
+                } else if (actionId === 'queue') {
+                  setSavedNotice('Added to queue');
+                } else if (actionId === 'playlist') {
+                  setSavedNotice('Saved to playlist');
+                } else if (actionId === 'download') {
+                  setSavedNotice('Download queued');
+                } else if (actionId === 'share') {
+                  navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                  setSavedNotice('Link copied');
+                }
+                setTimeout(() => setSavedNotice(null), 1600);
+              }}
+            />
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <div 
       className="flex flex-col group cursor-pointer transition-all duration-200"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => {
         setIsHovered(false);
-        setShowMenu(false);
         setCurrentFrameIndex(0);
         setPreviewProgress(0);
       }}
@@ -121,9 +214,23 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           </>
         )}
 
-        {/* Uploaded Visibility / Premiere Badge */}
-        {!isHovered && (video.visibility === 'private' || video.visibility === 'unlisted' || video.isPremiere) && (
-          <div className="absolute top-2 left-2 z-10 flex items-center gap-1">
+        {/* Uploaded Visibility / External Source / Premiere Badge */}
+        {!isHovered &&
+          (video.source === 'external' ||
+            video.visibility === 'private' ||
+            video.visibility === 'unlisted' ||
+            video.isPremiere) && (
+          <div className="absolute top-2 left-2 z-10 flex flex-wrap items-center gap-1">
+            {video.source === 'external' && video.isEnabled === false && (
+              <span className="px-1.5 py-0.5 rounded-[4px] bg-[#e1002d] text-white text-[10px] font-bold uppercase tracking-wide">
+                Disabled
+              </span>
+            )}
+            {video.source === 'external' && video.isEnabled !== false && (
+              <span className="px-1.5 py-0.5 rounded-[4px] bg-black/80 text-[#3ea6ff] text-[10px] font-semibold border border-[#3ea6ff]/40">
+                External
+              </span>
+            )}
             {video.isPremiere && (
               <span className="px-1.5 py-0.5 rounded-[4px] bg-[#2d98e1] text-white text-[10px] font-bold uppercase tracking-wide">
                 Premiere
@@ -190,7 +297,15 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       {/* Video Details */}
       <div className="flex gap-3 pt-3 px-1">
         {/* Channel Avatar */}
-        <div className="shrink-0">
+        <div
+          className="shrink-0"
+          onClick={(e) => {
+            if (onSelectChannel) {
+              e.stopPropagation();
+              onSelectChannel(video.channel);
+            }
+          }}
+        >
           <img
             src={video.channel.avatar}
             alt={video.channel.name}
@@ -211,6 +326,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           {/* Channel Name with Custom Hover Tooltip */}
           <div className="relative inline-block max-w-full">
             <div 
+              onClick={(e) => {
+                if (onSelectChannel) {
+                  e.stopPropagation();
+                  onSelectChannel(video.channel);
+                }
+              }}
               onMouseEnter={(e) => {
                 e.stopPropagation();
                 setIsChannelHovered(true);
@@ -269,52 +390,30 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         </div>
 
         {/* 3-dots Context Menu */}
-        <div className="relative shrink-0">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowMenu(!showMenu);
+        <div
+          className="relative shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <CardContextMenu
+            isWatchLater={isWatchLater}
+            triggerClassName="bg-transparent hover:bg-[#3F3F3F] text-[#AAAAAA] hover:text-white"
+            onAction={(actionId) => {
+              if (actionId === 'queue') {
+                setSavedNotice('Added to queue');
+              } else if (actionId === 'watch-later') {
+                onToggleWatchLater?.(video);
+                setSavedNotice(isWatchLater ? 'Removed from Watch Later' : 'Saved to Watch Later');
+              } else if (actionId === 'playlist') {
+                setSavedNotice('Saved to playlist');
+              } else if (actionId === 'download') {
+                setSavedNotice('Download queued');
+              } else if (actionId === 'share') {
+                navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                setSavedNotice('Link copied');
+              }
+              setTimeout(() => setSavedNotice(null), 1600);
             }}
-            className={`w-7 h-7 rounded-full flex items-center justify-center text-[#aaaaaa] hover:text-white hover:bg-[#272727] transition-all ${
-              isHovered ? 'opacity-100' : 'opacity-0'
-            }`}
-          >
-            <MoreVertical className="w-4 h-4" />
-          </button>
-
-          {showMenu && (
-            <div 
-              className="absolute right-0 mt-1 w-48 bg-[#212121] border border-[#303030] rounded-[16px] py-1.5 shadow-2xl z-30"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button 
-                onClick={handleWatchLaterClick}
-                className="w-full px-3 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2b2b2b] flex items-center gap-2.5"
-              >
-                <Clock className="w-3.5 h-3.5 text-[#2d98e1]" />
-                <span>{isWatchLater ? 'Remove from Watch Later' : 'Save to Watch Later'}</span>
-              </button>
-              <button 
-                onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  setShowMenu(false);
-                  setSavedNotice('Link Copied');
-                  setTimeout(() => setSavedNotice(null), 1500);
-                }}
-                className="w-full px-3 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2b2b2b] flex items-center gap-2.5"
-              >
-                <Share2 className="w-3.5 h-3.5 text-[#aaaaaa]" />
-                <span>Share video</span>
-              </button>
-              <button 
-                onClick={() => setShowMenu(false)}
-                className="w-full px-3 py-2 text-left text-xs text-[#f1f1f1] hover:bg-[#2b2b2b] flex items-center gap-2.5"
-              >
-                <EyeOff className="w-3.5 h-3.5 text-[#aaaaaa]" />
-                <span>Not interested</span>
-              </button>
-            </div>
-          )}
+          />
         </div>
       </div>
     </div>

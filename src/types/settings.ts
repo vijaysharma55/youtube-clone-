@@ -20,6 +20,9 @@ export interface UserAccount {
   channelId: string;
   userId: string;
   isPremium: boolean;
+  bio?: string;
+  banner?: string;
+  socialLinks?: { id: string; label: string; url: string }[];
 }
 
 export interface ConnectedApp {

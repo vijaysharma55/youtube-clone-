@@ -3,13 +3,39 @@ import {
   Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, 
   RotateCw, Settings, ThumbsUp, ThumbsDown, Share2, 
   Download, Bookmark, MoreHorizontal, Bell, Check, 
-  Send, Sparkles, MessageSquare, Radio, CheckCircle2, ArrowUpDown,
-  Copy, X, Code, Mail, PictureInPicture2, ChevronLeft, ChevronRight, Tag, ListOrdered, Repeat
+  Send, Sparkles, MessageSquare, Radio, CheckCircle2, ArrowUpDown, Flag, Scale,
+  Copy, X, Code, Mail, PictureInPicture2, ChevronLeft, ChevronRight, Tag, ListOrdered, Repeat,
+  ExternalLink, Clock, ShieldCheck, Hash
 } from 'lucide-react';
-import { Video, Comment, LiveChatMessage, MOCK_COMMENTS, MOCK_LIVE_CHAT, MOCK_VIDEOS } from '../data/mockData';
+import type { ReportTarget } from './admin/ReportModal';
+import { Video, Comment, LiveChatMessage, MOCK_COMMENTS, MOCK_LIVE_CHAT } from '../data/mockData';
 import { InteractivePlayer } from './InteractivePlayer';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { SubscribeButton } from './SubscribeButton';
+import { ActionButtonsBar, MoreMenuItem, NotificationLevel } from './ActionButtonsBar';
+import {
+  AdFormatToggles,
+  InternalAdCampaign,
+  AD_FREQUENCY_LIMITS,
+  canShowBanner,
+  canShowMidRoll,
+  canShowPreRoll,
+  getVideoMonetizationInfo,
+  pickCampaignForSlot,
+  recordBannerDismissed,
+  recordCampaignImpression,
+  recordMidRollShown,
+  recordPreRollSkippedOrWatched,
+  recordVideoWatchWithoutPreRoll,
+  resetVideoMidRollCount
+} from '../types/monetization';
+import {
+  VideoAdSlate,
+  PostRollAdOverlay,
+  PlayerBannerOverlay,
+  CompanionAdCard
+} from './ads/PlayerAdsOverlay';
+import { PaidPromotionBadge } from './ads/SponsoredBadge';
 
 interface WatchViewProps {
   video: Video;
@@ -18,6 +44,13 @@ interface WatchViewProps {
   onToggleWatchLater: (video: Video) => void;
   isWatchLater: boolean;
   onMinimizeVideo?: (video: Video) => void;
+  allVideos?: Video[];
+  globalAdsEnabled?: boolean;
+  defaultAdFormats?: AdFormatToggles;
+  onReport?: (target: ReportTarget) => void;
+  onOpenCopyrightClaim?: (target: ReportTarget) => void;
+  onSelectChannel?: (channel: Video['channel']) => void;
+  onOpenUpload?: () => void;
 }
 
 export const WatchView: React.FC<WatchViewProps> = ({
@@ -26,8 +59,17 @@ export const WatchView: React.FC<WatchViewProps> = ({
   onBackToFeed,
   onToggleWatchLater,
   isWatchLater,
-  onMinimizeVideo
+  onMinimizeVideo,
+  allVideos,
+  globalAdsEnabled = true,
+  defaultAdFormats = { preRoll: true, midRoll: true, postRoll: true, banner: true },
+  onReport,
+  onOpenCopyrightClaim,
+  onSelectChannel,
+  onOpenUpload
 }) => {
+  const isExternalSource = video.source === 'external';
+  const [forceExternalUnavailable, setForceExternalUnavailable] = useState(false);
   // Video Player state
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -41,7 +83,30 @@ export const WatchView: React.FC<WatchViewProps> = ({
   const [autoPlay, setAutoPlay] = useState(true);
   const [isLooping, setIsLooping] = useState(false);
   const [showSubtitles, setShowSubtitles] = useState(false);
-  const [isSponsoredAd, setIsSponsoredAd] = useState(false);
+
+  // Internal Ad Engine State (zero external ad networks)
+  const [activeAdMode, setActiveAdMode] = useState<'none' | 'pre_roll' | 'mid_roll' | 'post_roll'>('none');
+  const [activeAdCampaign, setActiveAdCampaign] = useState<InternalAdCampaign | null>(null);
+  const [midRollCueSeconds, setMidRollCueSeconds] = useState<number | null>(null);
+  const [bannerCampaign, setBannerCampaign] = useState<InternalAdCampaign | null>(null);
+  const [companionCampaign, setCompanionCampaign] = useState<InternalAdCampaign | null>(null);
+  const [showAdMenu, setShowAdMenu] = useState(false);
+  const [showPaidPromoOverlay, setShowPaidPromoOverlay] = useState(false);
+  const resumeTimeRef = useRef<number>(0);
+  const triggeredMidRollsRef = useRef<Set<number>>(new Set());
+
+  const monetizationInfo = useMemo(
+    () => getVideoMonetizationInfo(video, globalAdsEnabled),
+    [video, globalAdsEnabled]
+  );
+  const canServeAds =
+    monetizationInfo.status === 'eligible' || monetizationInfo.status === 'limited';
+  const formatEnabled = {
+    preRoll: video.monetizationFormats?.preRoll ?? defaultAdFormats.preRoll,
+    midRoll: !isExternalSource && (video.monetizationFormats?.midRoll ?? defaultAdFormats.midRoll),
+    postRoll: !isExternalSource && (video.monetizationFormats?.postRoll ?? defaultAdFormats.postRoll),
+    banner: video.monetizationFormats?.banner ?? defaultAdFormats.banner
+  };
 
   // Social interactions
   const [isLiked, setIsLiked] = useState(false);
@@ -49,6 +114,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
   const [likesCount, setLikesCount] = useState(video.likes);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [showNotificationBell, setShowNotificationBell] = useState(false);
+  const [notificationLevel, setNotificationLevel] = useState<NotificationLevel>('all');
   const [isDescExpanded, setIsDescExpanded] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -58,11 +124,9 @@ export const WatchView: React.FC<WatchViewProps> = ({
   const [startAtTime, setStartAtTime] = useState(false);
 
   const getShareUrl = () => {
-    const base = video.youtubeId 
-      ? `https://youtu.be/${video.youtubeId}`
-      : `${window.location.origin}${window.location.pathname}?v=${video.id}`;
+    const base = `${window.location.origin}${window.location.pathname}?v=${video.id}`;
     if (startAtTime && currentTime > 0) {
-      return `${base}?t=${Math.floor(currentTime)}`;
+      return `${base}&t=${Math.floor(currentTime)}`;
     }
     return base;
   };
@@ -167,7 +231,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
       textColor: 'text-white',
       icon: <Code className="w-5 h-5" />,
       action: () => {
-        const embedCode = `<iframe width="560" height="315" src="https://www.youtube.com/embed/${video.youtubeId || video.id}" title="${video.title}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
+        const embedCode = `<iframe width="560" height="315" src="${getShareUrl()}" title="${video.title}" frameborder="0" allowfullscreen></iframe>`;
         copyToClipboard(embedCode, 'HTML Embed Code copied!');
       }
     },
@@ -235,8 +299,9 @@ export const WatchView: React.FC<WatchViewProps> = ({
   };
 
   const tagMatchedVideos = useMemo(() => {
+    const catalog = allVideos || [];
     const currentTags = video.tags ? video.tags.map(t => t.toLowerCase()) : [];
-    return MOCK_VIDEOS.filter(v => v.id !== video.id)
+    return catalog.filter(v => v.id !== video.id && v.visibility !== 'private' && v.isEnabled !== false)
       .map(v => {
         const vTags = v.tags ? v.tags.map(t => t.toLowerCase()) : [];
         const matchingTags = vTags.filter(t => currentTags.includes(t));
@@ -248,7 +313,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
         };
       })
       .sort((a, b) => b.score - a.score);
-  }, [video]);
+  }, [video, allVideos]);
 
   // Video Chapters parser from metadata description
   const chapters = useMemo(() => {
@@ -272,6 +337,25 @@ export const WatchView: React.FC<WatchViewProps> = ({
     }
 
     if (parsed.length === 0) {
+      const totalDur = video.durationSeconds || duration || 300;
+      if (totalDur < 1200) {
+        const points = [
+          { ratio: 0, title: 'Introduction & Overview' },
+          { ratio: 0.25, title: 'Core Walkthrough & Setup' },
+          { ratio: 0.55, title: 'Key Highlights & Demo' },
+          { ratio: 0.8, title: 'Wrap-up & Summary' }
+        ];
+        return points.map((pt) => {
+          const sec = Math.floor(totalDur * pt.ratio);
+          const mins = Math.floor(sec / 60);
+          const rem = sec % 60;
+          return {
+            timeStr: `${mins}:${rem.toString().padStart(2, '0')}`,
+            seconds: sec,
+            title: pt.title
+          };
+        });
+      }
       return [
         { timeStr: '0:00', seconds: 0, title: 'Introduction & Overview' },
         { timeStr: '1:45', seconds: 105, title: 'Core Architecture & Setup' },
@@ -281,12 +365,88 @@ export const WatchView: React.FC<WatchViewProps> = ({
       ];
     }
     return parsed;
+  }, [video, duration]);
+
+  const externalLinks = useMemo(() => {
+    const matches = video.description.match(/https?:\/\/[^\s)]+/gi) || [];
+    const unique = Array.from(new Set(matches));
+    if (unique.length > 0) {
+      return unique.map((url) => {
+        let host = url;
+        try {
+          host = new URL(url).hostname.replace(/^www\./, '');
+        } catch {}
+        return { label: host, url };
+      });
+    }
+    const cleanSlug = (video.channel.handle || 'creator').replace(/^@/, '').toLowerCase();
+    return [
+      { label: `${video.channel.name} Official Page`, url: `https://example.com/@${cleanSlug}` },
+      { label: 'Reference Notes & Docs', url: `https://example.org/watch/${video.id}` }
+    ];
   }, [video]);
 
+  const parseTimestampToSeconds = (timeStr: string): number => {
+    const parts = timeStr.split(':').map(Number);
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return 0;
+  };
+
   const handleJumpToChapter = (seconds: number, title: string) => {
-    setCurrentTime(seconds);
+    const targetSeconds = duration > 0 ? Math.min(seconds, Math.max(0, duration - 0.5)) : seconds;
+    setCurrentTime(targetSeconds);
     setIsPlaying(true);
     triggerToast(`Jumped to: ${title}`);
+    document.getElementById('youtube-player-container')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const renderDescriptionLine = (line: string, lineIdx: number) => {
+    if (!line.trim()) {
+      return <div key={`empty-${lineIdx}`} className="h-3" />;
+    }
+    const tokenRegex = /(https?:\/\/[^\s)]+|\b\d{1,2}:\d{2}(?::\d{2})?\b)/gi;
+    const parts = line.split(tokenRegex);
+
+    return (
+      <p key={`line-${lineIdx}`} className="text-[14px] text-[#f1f1f1] leading-[21px] break-words">
+        {parts.map((part, i) => {
+          if (!part) return null;
+          if (/^https?:\/\//i.test(part)) {
+            return (
+              <a
+                key={i}
+                href={part}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-[#3ea6ff] hover:underline inline-flex items-center gap-0.5 break-all"
+              >
+                <span>{part}</span>
+                <ExternalLink className="w-3 h-3 inline shrink-0" />
+              </a>
+            );
+          }
+          if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(part)) {
+            const secs = parseTimestampToSeconds(part);
+            return (
+              <button
+                key={i}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleJumpToChapter(secs, part);
+                }}
+                className="text-[#3ea6ff] hover:underline font-mono font-medium cursor-pointer"
+              >
+                {part}
+              </button>
+            );
+          }
+          return <React.Fragment key={i}>{part}</React.Fragment>;
+        })}
+      </p>
+    );
   };
 
   // Trigger toast
@@ -295,15 +455,192 @@ export const WatchView: React.FC<WatchViewProps> = ({
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  // Autoplay or reset when video changes
+  // Autoplay or reset + evaluate internal ad slots when video changes
   useEffect(() => {
     setCurrentTime(0);
     setDuration(video.durationSeconds || 300);
-    setIsPlaying(true);
     setLikesCount(video.likes);
     setIsLiked(false);
     setIsDisliked(false);
-  }, [video]);
+    setForceExternalUnavailable(false);
+    setMidRollCueSeconds(null);
+    setShowAdMenu(false);
+    triggeredMidRollsRef.current = new Set();
+    resetVideoMidRollCount();
+
+    const mInfo = getVideoMonetizationInfo(video, globalAdsEnabled);
+    const eligible = mInfo.status === 'eligible' || mInfo.status === 'limited';
+    const preEnabled = video.monetizationFormats?.preRoll ?? defaultAdFormats.preRoll;
+    const banEnabled = video.monetizationFormats?.banner ?? defaultAdFormats.banner;
+
+    // Companion card on right rail
+    if (eligible && banEnabled) {
+      const comp = pickCampaignForSlot('companion', video.category, true);
+      setCompanionCampaign(comp);
+    } else {
+      setCompanionCampaign(null);
+    }
+
+    // Banner overlay (respects 15-min dismiss cooldown)
+    if (eligible && banEnabled && canShowBanner()) {
+      const ban = pickCampaignForSlot('banner', video.category);
+      if (ban) {
+        setBannerCampaign(ban);
+        recordCampaignImpression(ban.id);
+      } else {
+        setBannerCampaign(null);
+      }
+    } else {
+      setBannerCampaign(null);
+    }
+
+    // Pre-roll ad (respects session frequency cap; for external embeds runs BEFORE mounting iframe)
+    if (eligible && preEnabled && canShowPreRoll()) {
+      const pre = pickCampaignForSlot('pre_roll_skippable', video.category);
+      if (pre) {
+        setActiveAdCampaign(pre);
+        setActiveAdMode('pre_roll');
+        setIsPlaying(false);
+      } else {
+        setActiveAdCampaign(null);
+        setActiveAdMode('none');
+        setIsPlaying(true);
+      }
+    } else {
+      setActiveAdCampaign(null);
+      setActiveAdMode('none');
+      setIsPlaying(true);
+      if (eligible) recordVideoWatchWithoutPreRoll();
+    }
+
+    // Show "Includes paid promotion" badge for the first 10 seconds
+    if (video.includesPaidPromotion) {
+      setShowPaidPromoOverlay(true);
+      const t = window.setTimeout(() => setShowPaidPromoOverlay(false), 10000);
+      return () => window.clearTimeout(t);
+    } else {
+      setShowPaidPromoOverlay(false);
+    }
+  }, [video.id, video.includesPaidPromotion, globalAdsEnabled]);
+
+  // Automatic Mid-roll break check for native videos > 8 minutes (480s)
+  useEffect(() => {
+    if (
+      activeAdMode !== 'none' ||
+      isExternalSource ||
+      !isPlaying ||
+      !canServeAds ||
+      !formatEnabled.midRoll ||
+      (duration || 0) < AD_FREQUENCY_LIMITS.midRollMinVideoSeconds
+    ) {
+      return;
+    }
+    const checkpoints = [Math.floor(duration * 0.3), Math.floor(duration * 0.65)];
+    for (const cp of checkpoints) {
+      if (
+        !triggeredMidRollsRef.current.has(cp) &&
+        currentTime >= cp &&
+        currentTime < cp + 4 &&
+        canShowMidRoll(video)
+      ) {
+        triggeredMidRollsRef.current.add(cp);
+        const cmp = pickCampaignForSlot('mid_roll', video.category, true);
+        if (cmp) {
+          resumeTimeRef.current = currentTime;
+          setMidRollCueSeconds(3);
+          const t1 = window.setTimeout(() => setMidRollCueSeconds(2), 1000);
+          const t2 = window.setTimeout(() => setMidRollCueSeconds(1), 2000);
+          const t3 = window.setTimeout(() => {
+            setMidRollCueSeconds(null);
+            setIsPlaying(false);
+            setActiveAdCampaign(cmp);
+            setActiveAdMode('mid_roll');
+            recordMidRollShown(cmp.id);
+          }, 3000);
+          return () => {
+            window.clearTimeout(t1);
+            window.clearTimeout(t2);
+            window.clearTimeout(t3);
+          };
+        }
+      }
+    }
+  }, [currentTime, duration, activeAdMode, isExternalSource, isPlaying, canServeAds, formatEnabled.midRoll, video]);
+
+  const handleTriggerPreviewAd = (
+    kind: 'pre_skippable' | 'pre_bumper' | 'mid_roll' | 'banner' | 'post_roll'
+  ) => {
+    setShowAdMenu(false);
+    if (kind === 'banner') {
+      const cmp = pickCampaignForSlot('banner', video.category, true);
+      if (cmp) {
+        setBannerCampaign(cmp);
+        triggerToast('Showing dismissible Sponsored Banner');
+      }
+      return;
+    }
+    if (kind === 'mid_roll') {
+      if (isExternalSource) {
+        triggerToast('Mid-roll is disabled for external YouTube-link videos');
+        return;
+      }
+      const cmp = pickCampaignForSlot('mid_roll', video.category, true);
+      if (cmp) {
+        resumeTimeRef.current = currentTime;
+        setIsPlaying(false);
+        setActiveAdCampaign(cmp);
+        setActiveAdMode('mid_roll');
+        triggerToast('Mid-roll ad preview active');
+      }
+      return;
+    }
+    if (kind === 'post_roll') {
+      if (isExternalSource) {
+        triggerToast('Post-roll is disabled for external YouTube-link videos');
+        return;
+      }
+      const cmp = pickCampaignForSlot('post_roll', video.category, true);
+      if (cmp) {
+        setIsPlaying(false);
+        setActiveAdCampaign(cmp);
+        setActiveAdMode('post_roll');
+      }
+      return;
+    }
+    const cmp = pickCampaignForSlot(
+      kind === 'pre_bumper' ? 'pre_roll_bumper' : 'pre_roll_skippable',
+      video.category,
+      true
+    );
+    if (cmp) {
+      setIsPlaying(false);
+      setActiveAdCampaign(cmp);
+      setActiveAdMode('pre_roll');
+      triggerToast(kind === 'pre_bumper' ? 'Playing 5s Bumper Ad' : 'Playing Skippable Pre-roll');
+    }
+  };
+
+  const handleAdFinished = () => {
+    if (activeAdMode === 'pre_roll') {
+      recordPreRollSkippedOrWatched(activeAdCampaign?.id);
+      setActiveAdMode('none');
+      setActiveAdCampaign(null);
+      setIsPlaying(true);
+    } else if (activeAdMode === 'mid_roll') {
+      setActiveAdMode('none');
+      setActiveAdCampaign(null);
+      setCurrentTime(resumeTimeRef.current);
+      setIsPlaying(true);
+      triggerToast('Resuming video');
+    } else {
+      setActiveAdMode('none');
+      setActiveAdCampaign(null);
+    }
+  };
+
+  const handleAdCtaClick = (campaign: InternalAdCampaign) => {
+    triggerToast(`Opening internal promotion: ${campaign.advertiser} (${campaign.domain})`);
+  };
 
   // Keyboard Shortcuts (t: Theatre Mode, k/Space: Play/Pause, /: Focus Search, f: Fullscreen)
   useKeyboardShortcuts({
@@ -338,11 +675,21 @@ export const WatchView: React.FC<WatchViewProps> = ({
       setCurrentTime(0);
       setIsPlaying(true);
       triggerToast('Looping video');
-    } else {
-      setIsPlaying(false);
-      if (autoPlay) {
-        // Find next related video
-        const nextVid = MOCK_VIDEOS.find(v => v.id !== video.id) || MOCK_VIDEOS[0];
+      return;
+    }
+    setIsPlaying(false);
+    if (!isExternalSource && canServeAds && formatEnabled.postRoll) {
+      const post = pickCampaignForSlot('post_roll', video.category, true);
+      if (post) {
+        setActiveAdCampaign(post);
+        setActiveAdMode('post_roll');
+        return;
+      }
+    }
+    if (autoPlay) {
+      const catalog = allVideos || [];
+      const nextVid = catalog.find((v) => v.id !== video.id && v.visibility !== 'private');
+      if (nextVid) {
         onSelectVideo(nextVid);
       }
     }
@@ -411,10 +758,12 @@ export const WatchView: React.FC<WatchViewProps> = ({
     if (isSubscribed) {
       setIsSubscribed(false);
       setShowNotificationBell(false);
+      setNotificationLevel('unsubscribed');
       triggerToast('Subscription removed');
     } else {
       setIsSubscribed(true);
       setShowNotificationBell(true);
+      setNotificationLevel('all');
       triggerToast(`Subscribed to ${video.channel.name}`);
     }
   };
@@ -474,17 +823,19 @@ export const WatchView: React.FC<WatchViewProps> = ({
     setNewChatMessage('');
   };
 
-  const relatedVideos = MOCK_VIDEOS.filter(v => v.id !== video.id);
+  const relatedVideos = (allVideos || []).filter(
+    (v) => v.id !== video.id && v.visibility !== 'private' && v.isEnabled !== false
+  );
 
   return (
-    <div className="w-full bg-[#0f0f0f] text-[#f1f1f1] min-h-[calc(100vh-3.5rem)] px-4 py-4 lg:px-8">
+    <div className="w-full bg-[#0f0f0f] text-[#f1f1f1] min-h-[calc(100vh-3.5rem)] px-3 sm:px-4 py-3 sm:py-4 lg:px-8">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-6 z-50 bg-[#212121] border border-[#303030] text-white px-4 py-2.5 rounded-full text-xs font-medium shadow-2xl flex items-center gap-2.5 animate-bounce-in">
+        <div className="fixed bottom-6 left-4 right-4 sm:left-6 sm:right-auto z-50 bg-[#212121] border border-[#303030] text-white px-4 py-2.5 rounded-full text-xs font-medium shadow-2xl flex items-center gap-2.5 animate-bounce-in">
           <div className="w-4 h-4 rounded-full bg-[#2d98e1] flex items-center justify-center text-white shrink-0">
             <Check className="w-2.5 h-2.5 stroke-[3]" />
           </div>
-          <span>{toastMessage}</span>
+          <span className="truncate">{toastMessage}</span>
         </div>
       )}
 
@@ -509,100 +860,101 @@ export const WatchView: React.FC<WatchViewProps> = ({
                 isTheaterMode ? 'border-[#383838] shadow-[0_20px_50px_rgba(0,0,0,0.8)]' : ''
               }`}
             >
-              <InteractivePlayer
-                video={video}
-                isPlaying={isPlaying}
-                currentTime={currentTime}
-                duration={duration}
-                volume={volume}
-                isMuted={isMuted}
-                playbackSpeed={playbackSpeed}
-                onTimeUpdate={(t, d) => {
-                  setCurrentTime(t);
-                  if (d && d !== duration) setDuration(d);
-                }}
-                onEnded={handleVideoEnded}
-                onClick={togglePlay}
-                aspectRatio="16/9"
-              />
+              {/* Pre-roll (runs BEFORE iframe mounts on external videos!), Mid-roll, Post-roll */}
+              {activeAdMode === 'pre_roll' && activeAdCampaign ? (
+                <VideoAdSlate
+                  campaign={activeAdCampaign}
+                  mode="pre_roll"
+                  isExternalPreRoll={isExternalSource}
+                  onComplete={handleAdFinished}
+                  onSkip={handleAdFinished}
+                  onCtaClick={handleAdCtaClick}
+                />
+              ) : activeAdMode === 'mid_roll' && activeAdCampaign ? (
+                <VideoAdSlate
+                  campaign={activeAdCampaign}
+                  mode="mid_roll"
+                  onComplete={handleAdFinished}
+                  onSkip={handleAdFinished}
+                  onCtaClick={handleAdCtaClick}
+                />
+              ) : activeAdMode === 'post_roll' && activeAdCampaign ? (
+                <PostRollAdOverlay
+                  campaign={activeAdCampaign}
+                  nextVideoTitle={
+                    allVideos?.find((v) => v.id !== video.id && v.visibility !== 'private')?.title
+                  }
+                  onSkipToNext={() => {
+                    setActiveAdMode('none');
+                    setActiveAdCampaign(null);
+                    const catalog = allVideos || [];
+                    const nextVid = catalog.find((v) => v.id !== video.id && v.visibility !== 'private');
+                    if (nextVid) {
+                      onSelectVideo(nextVid);
+                    }
+                  }}
+                  onReplay={() => {
+                    setActiveAdMode('none');
+                    setActiveAdCampaign(null);
+                    setCurrentTime(0);
+                    setIsPlaying(true);
+                  }}
+                  onCtaClick={handleAdCtaClick}
+                />
+              ) : (
+                <InteractivePlayer
+                  video={video}
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  volume={volume}
+                  isMuted={isMuted}
+                  playbackSpeed={playbackSpeed}
+                  onTimeUpdate={(t, d) => {
+                    setCurrentTime(t);
+                    if (d && d !== duration) setDuration(d);
+                  }}
+                  onEnded={handleVideoEnded}
+                  onClick={togglePlay}
+                  aspectRatio="16/9"
+                  forceUnavailable={forceExternalUnavailable}
+                  onRetryExternal={() => setForceExternalUnavailable(false)}
+                  onBackToFeed={onBackToFeed}
+                />
+              )}
 
-              {/* Sponsored Ad Overlay */}
-              {isSponsoredAd && (
-                <div className="absolute inset-0 z-30 bg-black/90 flex flex-col justify-between p-4 pointer-events-auto">
-                  {/* Top Bar */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 bg-black/60 px-3 py-1 rounded-md border border-white/10 text-xs">
-                      <span className="text-[#eab308] font-semibold">Sponsored</span>
-                      <span className="text-[#888]">ⓘ</span>
-                      <span className="text-[#ccc]">• 1 of 2</span>
-                      <span className="text-white font-medium ml-1">wisprflow.ai</span>
-                    </div>
+              {/* Paid Promotion Temporary Corner Badge (native videos only inside player; external shown below) */}
+              {!isExternalSource && showPaidPromoOverlay && video.includesPaidPromotion && activeAdMode === 'none' && (
+                <div className="absolute top-3 left-3 z-25 pointer-events-none">
+                  <PaidPromotionBadge brand={video.paidPromotionBrand} variant="overlay" />
+                </div>
+              )}
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          setShowSubtitles(!showSubtitles);
-                          triggerToast(showSubtitles ? 'Subtitles off' : 'Subtitles on (English)');
-                        }}
-                        className="px-2.5 py-1 rounded bg-black/60 hover:bg-black/80 text-white text-xs font-mono border border-white/20 flex items-center gap-1.5"
-                      >
-                        <span>Subtitles/closed captions</span>
-                        <span className="px-1 bg-white/20 rounded font-bold">C</span>
-                      </button>
+              {/* Mid-roll 3-second cue chip */}
+              {!isExternalSource && midRollCueSeconds !== null && activeAdMode === 'none' && (
+                <div className="absolute top-3 right-3 z-25 px-3 py-1 rounded-full bg-black/85 border border-[#eab308]/40 text-[#eab308] text-xs font-semibold">
+                  Ad break in {midRollCueSeconds}…
+                </div>
+              )}
 
-                      <button
-                        onClick={() => setIsSponsoredAd(false)}
-                        className="px-4 py-1.5 rounded bg-white hover:bg-[#e5e5e5] text-black font-semibold text-xs flex items-center gap-1.5 shadow-lg transition-transform hover:scale-105 cursor-pointer"
-                      >
-                        <span>Skip</span>
-                        <span className="font-bold">⟩|</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Center Ad Content */}
-                  <div className="text-center space-y-2">
-                    <div className="inline-block px-3 py-1 rounded-full bg-[#eab308]/20 text-[#eab308] text-xs font-semibold border border-[#eab308]/40 animate-pulse">
-                      Advertisement • Build Full-Stack Apps 10x Faster with AI
-                    </div>
-                    <h3 className="text-lg font-bold text-white max-w-md mx-auto">
-                      Generate Production-Ready Code & Deploy Instantly with WisprFlow AI
-                    </h3>
-                  </div>
-
-                  {/* Yellow Ad Progress Bar & Bottom controls */}
-                  <div className="space-y-2">
-                    {/* Yellow progress bar */}
-                    <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden">
-                      <div className="w-1/3 h-full bg-[#eab308] transition-all duration-1000 animate-pulse" />
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-white">
-                      <div className="flex items-center gap-3">
-                        <button onClick={togglePlay} className="hover:text-[#2d98e1]">
-                          {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
-                        </button>
-                        <span className="font-mono text-[11px]">0:09 / 1:04</span>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <button onClick={() => setIsSponsoredAd(false)} className="text-[#aaaaaa] hover:text-white underline">
-                          Visit Advertiser
-                        </button>
-                        <button
-                          onClick={() => setIsSponsoredAd(false)}
-                          className="px-3 py-1 rounded bg-[#eab308] text-black font-bold text-xs cursor-pointer"
-                        >
-                          Skip Ad
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+              {/* Desktop Dismissible Banner Overlay (native videos only inside player frame; never covers controls) */}
+              {!isExternalSource && activeAdMode === 'none' && bannerCampaign && (
+                <div className="hidden sm:block">
+                  <PlayerBannerOverlay
+                    campaign={bannerCampaign}
+                    placement="inside-player"
+                    onClose={() => {
+                      setBannerCampaign(null);
+                      recordBannerDismissed();
+                      triggerToast('Banner closed (hidden for 15 min)');
+                    }}
+                    onCtaClick={handleAdCtaClick}
+                  />
                 </div>
               )}
 
               {/* Closed Captions Subtitles Overlay */}
-              {showSubtitles && (
+              {showSubtitles && activeAdMode === 'none' && (
                 <div className="absolute inset-x-0 bottom-16 z-20 flex justify-center pointer-events-none">
                   <div className="bg-black/85 text-white px-4 py-1.5 rounded text-sm font-medium tracking-wide border border-white/10 shadow-lg text-center max-w-xl">
                     ♪ [Ambient Music Playing] • Building Modern Web Apps with AI & Tailwind CSS
@@ -610,8 +962,8 @@ export const WatchView: React.FC<WatchViewProps> = ({
                 </div>
               )}
 
-              {/* Big Center Play Overlay when Paused */}
-              {!isPlaying && (
+              {/* Big Center Play Overlay when Paused (native player only) */}
+              {!isExternalSource && !isPlaying && activeAdMode === 'none' && (
                 <div 
                   onClick={togglePlay}
                   className="absolute inset-0 flex items-center justify-center bg-black/40 cursor-pointer backdrop-blur-[1px]"
@@ -622,10 +974,11 @@ export const WatchView: React.FC<WatchViewProps> = ({
                 </div>
               )}
 
-              {/* Custom YouTube Dark Control Bar */}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-6 pb-2 px-3 transition-opacity duration-200">
+              {/* Custom Dark Control Bar (hidden for external YouTube embeds and during active video ads) */}
+              {!isExternalSource && activeAdMode === 'none' && (
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-6 pb-2 px-2 sm:px-3 transition-opacity duration-200">
                 {/* Scrubbing Bar with #2d98e1 Brand Accent */}
-                <div className="relative w-full flex items-center mb-2 group/scrub cursor-pointer">
+                <div className="relative w-full flex items-center mb-1.5 sm:mb-2 group/scrub cursor-pointer">
                   <input
                     type="range"
                     min="0"
@@ -641,12 +994,12 @@ export const WatchView: React.FC<WatchViewProps> = ({
                 </div>
 
                 {/* Controls row */}
-                <div className="flex items-center justify-between text-white text-xs">
-                  {/* Left Controls: Play/Pause, 10s skip, Volume, Time */}
-                  <div className="flex items-center gap-3">
+                <div className="flex items-center justify-between gap-1 text-white text-xs">
+                  {/* Left Controls: Play/Pause, 10s skip (sm+), Volume, Time */}
+                  <div className="flex items-center gap-1 sm:gap-3 min-w-0">
                     <button 
                       onClick={togglePlay}
-                      className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                      className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors shrink-0"
                       title={isPlaying ? "Pause (k)" : "Play (k)"}
                     >
                       {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
@@ -654,7 +1007,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
 
                     <button 
                       onClick={() => setCurrentTime(prev => Math.max(0, prev - 10))}
-                      className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                      className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center hover:bg-white/10 transition-colors shrink-0"
                       title="Rewind 10 seconds"
                     >
                       <RotateCcw className="w-4 h-4" />
@@ -662,14 +1015,14 @@ export const WatchView: React.FC<WatchViewProps> = ({
 
                     <button 
                       onClick={() => setCurrentTime(prev => Math.min(duration, prev + 10))}
-                      className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                      className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center hover:bg-white/10 transition-colors shrink-0"
                       title="Forward 10 seconds"
                     >
                       <RotateCw className="w-4 h-4" />
                     </button>
 
                     {/* Volume Slider with Mute button */}
-                    <div className="flex items-center gap-2 group/vol">
+                    <div className="flex items-center gap-2 group/vol shrink-0">
                       <button 
                         onClick={toggleMute}
                         className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
@@ -684,18 +1037,18 @@ export const WatchView: React.FC<WatchViewProps> = ({
                         step="0.05"
                         value={isMuted ? 0 : volume}
                         onChange={handleVolumeChange}
-                        className="w-16 h-1 bg-[#4d4d4d] rounded-lg appearance-none cursor-pointer accent-[#2d98e1] hidden group-hover/vol:inline-block transition-all"
+                        className="w-16 h-1 bg-[#4d4d4d] rounded-lg appearance-none cursor-pointer accent-[#2d98e1] hidden sm:group-hover/vol:inline-block transition-all"
                       />
                     </div>
 
                     {/* Time Indicator */}
-                    <div className="font-mono text-[11px] text-[#cccccc] ml-1">
+                    <div className="font-mono text-[11px] text-[#cccccc] ml-0.5 sm:ml-1 truncate">
                       {formatTime(currentTime)} / {formatTime(duration)}
                     </div>
                   </div>
 
-                  {/* Right Controls: Autoplay, Ambient, Speed, Theater, Fullscreen */}
-                  <div className="flex items-center gap-2">
+                  {/* Right Controls: Autoplay, CC, Ad Slots, Ambient, Loop, Settings, Theater, Fullscreen */}
+                  <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                     {/* Autoplay Toggle */}
                     <button
                       onClick={() => setAutoPlay(!autoPlay)}
@@ -723,24 +1076,51 @@ export const WatchView: React.FC<WatchViewProps> = ({
                       <span className="text-[10px] font-sans">[C]</span>
                     </button>
 
-                    {/* Ad Simulation Toggle */}
-                    <button
-                      onClick={() => {
-                        setIsSponsoredAd(!isSponsoredAd);
-                        triggerToast(isSponsoredAd ? 'Ad skipped' : 'Simulating Sponsored Ad (1 of 2)');
-                      }}
-                      className={`h-8 px-2.5 rounded-full text-[10px] font-semibold transition-all ${
-                        isSponsoredAd ? 'bg-[#eab308] text-black font-bold animate-pulse' : 'bg-white/10 text-[#aaaaaa] hover:text-white'
-                      }`}
-                      title="Toggle Sponsored Ad"
-                    >
-                      {isSponsoredAd ? 'Ad Active' : 'Ad'}
-                    </button>
+                    {/* Internal Ad Slot Preview Menu */}
+                    <div className="relative hidden sm:block">
+                      <button
+                        type="button"
+                        onClick={() => setShowAdMenu((p) => !p)}
+                        className={`h-8 px-2.5 rounded-full text-[10px] font-semibold transition-all cursor-pointer ${
+                          showAdMenu ? 'bg-[#eab308] text-black font-bold' : 'bg-white/10 text-[#cccccc] hover:text-white'
+                        }`}
+                        title="Preview internal WeTube ad formats"
+                      >
+                        Ad Slots
+                      </button>
+                      {showAdMenu && (
+                        <div className="absolute right-0 bottom-10 w-48 bg-[#212121] border border-[#353535] rounded-[14px] py-1.5 shadow-2xl z-40 text-xs">
+                          <div className="px-3 py-1 text-[10px] font-semibold uppercase text-[#eab308]">
+                            Preview Ad Format
+                          </div>
+                          {[
+                            { id: 'pre_skippable', label: 'Pre-roll (Skip 5s)' },
+                            { id: 'pre_bumper', label: 'Bumper Ad (5s)' },
+                            { id: 'mid_roll', label: 'Mid-roll Break' },
+                            { id: 'banner', label: 'Banner Overlay' },
+                            { id: 'post_roll', label: 'Post-roll Card' }
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                handleTriggerPreviewAd(
+                                  opt.id as 'pre_skippable' | 'pre_bumper' | 'mid_roll' | 'banner' | 'post_roll'
+                                )
+                              }
+                              className="w-full px-3 py-1.5 text-left text-[#f1f1f1] hover:bg-[#303030] cursor-pointer"
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
 
                     {/* Ambient Glow Toggle */}
                     <button
                       onClick={() => setAmbientGlow(!ambientGlow)}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors ${
+                      className={`hidden md:flex w-8 h-8 rounded-full items-center justify-center hover:bg-white/10 transition-colors ${
                         ambientGlow ? 'text-[#2d98e1]' : 'text-[#aaaaaa]'
                       }`}
                       title="Toggle Ambient lighting"
@@ -754,7 +1134,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
                         setIsLooping(!isLooping);
                         triggerToast(isLooping ? 'Loop disabled' : 'Loop enabled');
                       }}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors ${
+                      className={`hidden sm:flex w-8 h-8 rounded-full items-center justify-center hover:bg-white/10 transition-colors ${
                         isLooping ? 'text-[#2d98e1]' : 'text-white'
                       }`}
                       title={isLooping ? "Disable loop" : "Loop video"}
@@ -801,7 +1181,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
                         setIsTheaterMode(nextState);
                         triggerToast(nextState ? 'Theatre mode active' : 'Exited Theatre mode');
                       }}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                      className={`hidden md:flex w-8 h-8 rounded-full items-center justify-center transition-colors ${
                         isTheaterMode 
                           ? 'text-[#2d98e1] bg-white/10 hover:bg-white/20' 
                           : 'text-white hover:bg-white/10'
@@ -820,7 +1200,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
                           triggerToast('Miniplayer opened');
                           onMinimizeVideo(video);
                         }}
-                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors text-white"
+                        className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center hover:bg-white/10 transition-colors text-white"
                         title="Miniplayer (i)"
                       >
                         <PictureInPicture2 className="w-4 h-4" />
@@ -838,8 +1218,56 @@ export const WatchView: React.FC<WatchViewProps> = ({
                   </div>
                 </div>
               </div>
+              )}
             </div>
           </div>
+
+          {/* Outside-Player Banner Dock (always below player on mobile, and always outside iframe for external videos) */}
+          {activeAdMode === 'none' && bannerCampaign && (
+            <div className={isExternalSource ? 'block' : 'block sm:hidden'}>
+              <PlayerBannerOverlay
+                campaign={bannerCampaign}
+                placement="below-player"
+                onClose={() => {
+                  setBannerCampaign(null);
+                  recordBannerDismissed();
+                  triggerToast('Banner closed (hidden for 15 min)');
+                }}
+                onCtaClick={handleAdCtaClick}
+              />
+            </div>
+          )}
+
+          {/* External Source Disclosure & Outside-Player Paid Promotion Badge */}
+          {isExternalSource && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#181818] border border-[#272727]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#cccccc]">
+                <span className="px-2 py-0.5 rounded bg-[#3ea6ff]/15 text-[#3ea6ff] border border-[#3ea6ff]/30 font-semibold text-[11px]">
+                  External source
+                </span>
+                <span>Plays directly from YouTube inside WeTube. WeTube ads appear only outside the iframe.</span>
+                {video.includesPaidPromotion && (
+                  <PaidPromotionBadge brand={video.paidPromotionBrand} variant="inline" />
+                )}
+              </div>
+              <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleTriggerPreviewAd('pre_skippable')}
+                  className="text-[11px] font-medium text-[#eab308] hover:underline cursor-pointer"
+                >
+                  Preview UI Pre-roll
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForceExternalUnavailable((prev) => !prev)}
+                  className="text-[11px] font-medium text-[#aaaaaa] hover:text-white underline cursor-pointer"
+                >
+                  {forceExternalUnavailable ? 'Restore player' : 'Report unavailable'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Video Title */}
           <h1 className="text-lg md:text-xl font-medium text-white leading-snug">
@@ -853,14 +1281,19 @@ export const WatchView: React.FC<WatchViewProps> = ({
               <img
                 src={video.channel.avatar}
                 alt={video.channel.name}
-                className="w-10 h-10 rounded-full object-cover border border-[#272727]"
+                onClick={() => onSelectChannel?.(video.channel)}
+                className="w-10 h-10 rounded-full object-cover border border-[#272727] cursor-pointer hover:opacity-90"
                 referrerPolicy="no-referrer"
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 font-medium text-sm text-white">
-                  <a href={`/@${video.channel.name.replace(/\s+/g, '')}`} className="hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => onSelectChannel?.(video.channel)}
+                    className="hover:underline text-left cursor-pointer"
+                  >
                     {video.channel.name}
-                  </a>
+                  </button>
                   {video.channel.verified && (
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#aaaaaa] fill-current" />
                   )}
@@ -870,164 +1303,351 @@ export const WatchView: React.FC<WatchViewProps> = ({
                 </div>
               </div>
 
-              {/* Join Channel Ghost Button */}
-              <button 
-                onClick={() => triggerToast('Membership details: Perks & custom badges unlocked!')}
-                className="btn-ghost border border-white/20 ml-2 hidden sm:inline-flex"
-              >
-                Join
-              </button>
-
               {/* Subscribe Button (Pill 50px+) */}
               <SubscribeButton isSubscribed={isSubscribed} onClick={handleSubscribe} />
             </div>
 
-            {/* Action Bar: Like/Dislike, Share, Download, Save */}
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Like / Dislike Split Pill */}
-              <div className="flex items-center bg-[#272727] rounded-full overflow-hidden">
-                <button
-                  onClick={handleLike}
-                  className={`h-9 px-3.5 flex items-center gap-2 text-xs font-medium hover:bg-[#383838] transition-colors border-r border-[#383838] ${
-                    isLiked ? 'text-[#2d98e1]' : 'text-white'
-                  }`}
-                >
-                  <ThumbsUp className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
-                  <span>{likesCount >= 1000 ? `${(likesCount / 1000).toFixed(1)}K` : likesCount}</span>
-                </button>
-                <button
-                  onClick={handleDislike}
-                  className={`h-9 px-3 flex items-center justify-center hover:bg-[#383838] transition-colors ${
-                    isDisliked ? 'text-[#2d98e1]' : 'text-white'
-                  }`}
-                >
-                  <ThumbsDown className={`w-4 h-4 ${isDisliked ? 'fill-current' : ''}`} />
-                </button>
-              </div>
-
-              {/* Share */}
-              <button
-                onClick={() => setShowShareModal(true)}
-                className="btn-filled-2 h-9 text-xs flex items-center gap-2 hover:bg-[#383838] transition-colors"
-                title="Share video link"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Share</span>
-              </button>
-
-              {/* Download */}
-              <button
-                onClick={() => triggerToast('Download feature is currently unavailable in this studio environment')}
-                className="btn-filled-2 h-9 text-xs flex items-center gap-2 hidden sm:inline-flex"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download</span>
-              </button>
-
-              {/* Watch Later / Save */}
-              <button
-                onClick={() => {
-                  onToggleWatchLater(video);
-                  triggerToast(isWatchLater ? 'Removed from Watch Later' : 'Saved to Watch Later');
-                }}
-                className={`btn-filled-2 h-9 text-xs flex items-center gap-2 ${
-                  isWatchLater ? 'bg-[#2d98e1] text-white' : ''
-                }`}
-              >
-                <Bookmark className="w-4 h-4" />
-                <span>{isWatchLater ? 'Saved' : 'Save'}</span>
-              </button>
-
-              {/* Theatre Mode Toggle */}
-              <button
-                onClick={() => {
+            {/* Action Bar (Bell dropdown, Like/Dislike, Share, AI, Save, More) */}
+            <ActionButtonsBar
+              className="max-w-full bg-transparent"
+              showToast={false}
+              notification={notificationLevel}
+              initialLikeCount={video.likes}
+              initialVote={isLiked ? 'like' : isDisliked ? 'dislike' : null}
+              saved={isWatchLater}
+              shareUrl={getShareUrl()}
+              moreMenuItems={[
+                { id: 'download', label: 'Download', icon: <Download className="w-4 h-4" /> },
+                {
+                  id: 'theatre',
+                  label: isTheaterMode ? 'Exit Theatre mode' : 'Theatre mode',
+                  icon: (
+                    <div
+                      className={`w-3.5 h-2.5 border-2 rounded-[2px] ${
+                        isTheaterMode ? 'border-[#3ea6ff]' : 'border-current'
+                      }`}
+                    />
+                  )
+                },
+                ...(onMinimizeVideo
+                  ? [
+                      {
+                        id: 'miniplayer',
+                        label: 'Miniplayer',
+                        icon: <PictureInPicture2 className="w-4 h-4" />
+                      }
+                    ]
+                  : []),
+                {
+                  id: 'clip',
+                  label: 'Clip',
+                  icon: <span className="text-sm leading-none w-4 text-center">✂</span>
+                },
+                ...(onReport
+                  ? [
+                      {
+                        id: 'report',
+                        label: 'Report video',
+                        icon: <Flag className="w-4 h-4" />,
+                        danger: true
+                      }
+                    ]
+                  : []),
+                ...(onOpenCopyrightClaim
+                  ? [
+                      {
+                        id: 'copyright',
+                        label: 'Copyright claim',
+                        icon: <Scale className="w-4 h-4" />
+                      }
+                    ]
+                  : [])
+              ] as MoreMenuItem[]}
+              onNotificationChange={(level) => {
+                setNotificationLevel(level);
+                if (level === 'unsubscribed') {
+                  setIsSubscribed(false);
+                  setShowNotificationBell(false);
+                  triggerToast('Unsubscribed from channel');
+                } else {
+                  setIsSubscribed(true);
+                  setShowNotificationBell(true);
+                  triggerToast(
+                    level === 'all'
+                      ? 'Notifications set to All'
+                      : level === 'personalized'
+                        ? 'Notifications set to Personalized'
+                        : 'Notifications turned off'
+                  );
+                }
+              }}
+              onVoteChange={(vote, nextCount) => {
+                setIsLiked(vote === 'like');
+                setIsDisliked(vote === 'dislike');
+                setLikesCount(nextCount);
+                if (vote === 'like') triggerToast('Added to Liked Videos');
+              }}
+              onShare={() => setShowShareModal(true)}
+              onAiClick={() => triggerToast('AI highlights & summary triggered')}
+              onSaveToggle={(nextSaved) => {
+                onToggleWatchLater(video);
+                triggerToast(nextSaved ? 'Saved to Watch Later' : 'Removed from Watch Later');
+              }}
+              onMoreAction={(actionId) => {
+                if (actionId === 'download') {
+                  triggerToast('Download feature is currently unavailable in this studio environment');
+                } else if (actionId === 'theatre') {
                   const nextState = !isTheaterMode;
                   setIsTheaterMode(nextState);
                   triggerToast(nextState ? 'Theatre mode active' : 'Exited Theatre mode');
-                }}
-                className={`btn-filled-2 h-9 text-xs flex items-center gap-2 transition-colors ${
-                  isTheaterMode ? 'bg-[#2d98e1] text-white' : 'hover:bg-[#383838]'
-                }`}
-                title={isTheaterMode ? "Exit theatre mode (t)" : "Theatre mode (t)"}
-              >
-                <div className={`w-3.5 h-2.5 border-2 rounded-[2px] ${isTheaterMode ? 'border-white bg-white/40' : 'border-white'}`} />
-                <span>{isTheaterMode ? 'Exit Theatre' : 'Theatre'}</span>
-              </button>
-
-              {/* Mini-Player Toggle */}
-              {onMinimizeVideo && (
-                <button
-                  onClick={() => {
-                    triggerToast('Miniplayer opened');
-                    onMinimizeVideo(video);
-                  }}
-                  className="btn-filled-2 h-9 text-xs flex items-center gap-2 hover:bg-[#383838] transition-colors hidden sm:inline-flex"
-                  title="Miniplayer (i)"
-                >
-                  <PictureInPicture2 className="w-4 h-4" />
-                  <span>Miniplayer</span>
-                </button>
-              )}
-
-              {/* Clip Button */}
-              <button
-                onClick={() => triggerToast('Clip tool opened')}
-                className="btn-filled-2 h-9 text-xs flex items-center gap-2 hover:bg-[#383838] transition-colors"
-                title="Clip"
-              >
-                <span className="font-semibold text-lg">✂</span>
-                <span>Clip</span>
-              </button>
-            </div>
+                } else if (actionId === 'miniplayer' && onMinimizeVideo) {
+                  triggerToast('Miniplayer opened');
+                  onMinimizeVideo(video);
+                } else if (actionId === 'clip') {
+                  triggerToast('Clip tool opened');
+                } else if (actionId === 'report' && onReport) {
+                  onReport({
+                    targetType: 'video',
+                    targetId: video.id,
+                    targetTitle: video.title,
+                    targetChannelHandle: video.channel.handle,
+                    targetSource: video.source === 'external' ? 'external' : 'native',
+                    targetYoutubeId: video.youtubeId
+                  });
+                } else if (actionId === 'copyright' && onOpenCopyrightClaim) {
+                  onOpenCopyrightClaim({
+                    targetType: 'video',
+                    targetId: video.id,
+                    targetTitle: video.title,
+                    targetChannelHandle: video.channel.handle,
+                    targetSource: video.source === 'external' ? 'external' : 'native',
+                    targetYoutubeId: video.youtubeId
+                  });
+                }
+              }}
+            />
           </div>
 
-          {/* Description Box (YouTube #272727 card style) */}
-          <div 
-            onClick={() => setIsDescExpanded(!isDescExpanded)}
-            className="p-3 bg-[#212121] hover:bg-[#272727] rounded-[12px] cursor-pointer transition-colors space-y-1.5 mt-4"
+          {/* Description Box (Expandable YouTube #212121 card) */}
+          <div
+            onClick={() => {
+              if (!isDescExpanded) setIsDescExpanded(true);
+            }}
+            className={`p-3.5 bg-[#212121] rounded-[12px] transition-colors space-y-2 mt-4 border border-white/[0.05] ${
+              isDescExpanded ? '' : 'hover:bg-[#272727] cursor-pointer'
+            }`}
           >
-            {/* Metadata Line: Views & Date */}
-            <div className="flex items-center gap-2 font-bold text-white text-[14px]">
+            {/* Top Metadata Line: Views, Date & Preview Tags */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-white text-[14px]">
               <span>{video.views.toLocaleString()} views</span>
+              <span aria-hidden="true">•</span>
               <span>{video.uploadedAt}</span>
-              <div className="flex gap-1.5 ml-1">
-                {video.tags.slice(0, 3).map((tag, i) => (
-                  <span key={i} className="text-[#2d98e1] hover:underline font-mono text-[12px] font-normal">
-                    {tag}
-                  </span>
-                ))}
-              </div>
+              {video.tags && video.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 sm:ml-1">
+                  {(isDescExpanded ? video.tags : video.tags.slice(0, 3)).map((tag, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerToast(`Tag: ${tag.startsWith('#') ? tag : `#${tag}`}`);
+                      }}
+                      className="text-[#3ea6ff] hover:underline font-mono text-[12px] font-medium cursor-pointer"
+                    >
+                      {tag.startsWith('#') ? tag : `#${tag}`}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Description Text with CSS Line Clamp */}
-            <p className={`text-[14px] text-[#f1f1f1] leading-[20px] whitespace-pre-wrap ${isDescExpanded ? '' : 'line-clamp-2'}`}>
-              {video.description}
-            </p>
+            {/* Collapsed Preview vs Full Formatted Description */}
+            {!isDescExpanded ? (
+              <p className="text-[14px] text-[#f1f1f1] leading-[20px] whitespace-pre-wrap line-clamp-2">
+                {video.description || 'No description provided for this video.'}
+              </p>
+            ) : (
+              <div className="space-y-4 pt-1">
+                {/* Paid Promotion Notice */}
+                {video.includesPaidPromotion && (
+                  <PaidPromotionBadge brand={video.paidPromotionBrand} variant="inline" />
+                )}
 
-            {/* Hidden content when expanded */}
-            {isDescExpanded && (
-              <div className="pt-3 mt-3 border-t border-white/10 space-y-3">
-                <div className="text-[14px] text-[#f1f1f1]">
-                  {video.description.split('\n').slice(2).join('\n')}
+                {/* Full Description Text with inline clickable timestamps & links */}
+                <div className="space-y-1">
+                  {(video.description || 'No description provided for this video.')
+                    .split('\n')
+                    .map((line, idx) => renderDescriptionLine(line, idx))}
                 </div>
-                
-                <div className="grid grid-cols-2 gap-4 pt-2 text-[12px] text-[#aaaaaa]">
-                  <div className="space-y-1">
-                    <div className="font-bold text-white">License</div>
-                    <div>Creative Commons Attribution license (reuse allowed)</div>
+
+                {/* Clickable Timestamps / Chapters */}
+                {chapters.length > 0 && (
+                  <div className="pt-3 border-t border-white/10 space-y-2.5">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-white">
+                      <Clock className="w-4 h-4 text-[#AAAAAA]" />
+                      <span>Timestamps</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {chapters.map((ch, idx) => {
+                        const nextChap = chapters[idx + 1];
+                        const isActiveChapter =
+                          currentTime >= ch.seconds &&
+                          (!nextChap || currentTime < nextChap.seconds);
+                        return (
+                          <button
+                            key={`${ch.timeStr}-${idx}`}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleJumpToChapter(ch.seconds, ch.title);
+                            }}
+                            className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                              isActiveChapter
+                                ? 'bg-[#3ea6ff]/15 border border-[#3ea6ff]/30'
+                                : 'bg-[#181818] hover:bg-[#2a2a2a] border border-white/[0.06]'
+                            }`}
+                          >
+                            <span className="px-2 py-0.5 rounded bg-[#272727] text-[#3ea6ff] font-mono text-[12px] font-semibold shrink-0 tabular-nums">
+                              {ch.timeStr}
+                            </span>
+                            <span className="text-[13px] text-[#f1f1f1] truncate flex-1">
+                              {ch.title}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <div className="font-bold text-white">Category</div>
-                    <div className="text-[#2d98e1] hover:underline cursor-pointer">{video.category}</div>
+                )}
+
+                {/* External Links Section */}
+                {externalLinks.length > 0 && (
+                  <div className="pt-3 border-t border-white/10 space-y-2">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-white">
+                      <ExternalLink className="w-4 h-4 text-[#AAAAAA]" />
+                      <span>External links</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {externalLinks.map((lnk, idx) => (
+                        <a
+                          key={idx}
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181818] hover:bg-[#2a2a2a] border border-white/10 text-[12px] font-medium text-[#3ea6ff] transition-colors"
+                        >
+                          <span className="truncate max-w-[220px]">{lnk.label}</span>
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Full Tags Section */}
+                {video.tags && video.tags.length > 0 && (
+                  <div className="pt-3 border-t border-white/10 space-y-2">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-white">
+                      <Hash className="w-4 h-4 text-[#AAAAAA]" />
+                      <span>Tags</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {video.tags.map((tag, idx) => {
+                        const normalized = tag.startsWith('#') ? tag : `#${tag}`;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copyToClipboard(normalized, `Copied tag ${normalized}`);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#181818] hover:bg-[#2a2a2a] border border-white/[0.08] text-[12px] font-mono text-[#3ea6ff] transition-colors cursor-pointer"
+                          >
+                            {normalized}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Category Label & License Information */}
+                <div className="pt-3 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+                  <div className="p-3 rounded-xl bg-[#181818] border border-white/[0.06] space-y-1.5">
+                    <div className="flex items-center gap-1.5 font-semibold text-white">
+                      <Tag className="w-3.5 h-3.5 text-[#AAAAAA]" />
+                      <span>Category</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerToast(`Category: ${video.category}`);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#272727] hover:bg-[#333333] text-[#3ea6ff] font-medium transition-colors cursor-pointer"
+                    >
+                      {video.category}
+                    </button>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-[#181818] border border-white/[0.06] space-y-1.5">
+                    <div className="flex items-center gap-1.5 font-semibold text-white">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#AAAAAA]" />
+                      <span>License</span>
+                    </div>
+                    <div className="text-[#cccccc] leading-snug">
+                      Creative Commons Attribution license (reuse allowed)
+                    </div>
                   </div>
                 </div>
+
+                {/* Copyright Claim Footer */}
+                {onOpenCopyrightClaim && (
+                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#aaaaaa]">
+                    <span>
+                      {video.source === 'external'
+                        ? 'External embed — streams from external servers, not hosted by WeTube.'
+                        : 'Believe this upload infringes your copyright?'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenCopyrightClaim({
+                          targetType: 'video',
+                          targetId: video.id,
+                          targetTitle: video.title,
+                          targetChannelHandle: video.channel.handle,
+                          targetSource: video.source === 'external' ? 'external' : 'native',
+                          targetYoutubeId: video.youtubeId
+                        });
+                      }}
+                      className="text-[#3ea6ff] hover:underline inline-flex items-center gap-1 font-medium cursor-pointer"
+                    >
+                      <Scale className="w-3 h-3" />
+                      Submit copyright claim
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Show More/Less Button */}
-            <button className="text-[14px] font-bold text-white mt-1 hover:text-[#aaaaaa] transition-colors">
-              {isDescExpanded ? 'Show less' : '...more'}
-            </button>
+            {/* Show More / Show Less Button */}
+            <div className="pt-0.5">
+              <button
+                type="button"
+                aria-expanded={isDescExpanded}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsDescExpanded((prev) => !prev);
+                }}
+                className="text-[14px] font-bold text-white hover:text-[#cccccc] transition-colors cursor-pointer"
+              >
+                {isDescExpanded ? 'Show less' : '...more'}
+              </button>
+            </div>
           </div>
 
           {/* Comments Section */}
@@ -1159,6 +1779,25 @@ export const WatchView: React.FC<WatchViewProps> = ({
                       <button className="hover:text-white font-medium">
                         Reply
                       </button>
+                      {onReport && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onReport({
+                              targetType: 'comment',
+                              targetId: comment.id,
+                              targetTitle: `Comment by ${comment.author}: "${comment.text.slice(0, 80)}"`,
+                              targetChannelHandle: `@${comment.author.replace(/\s+/g, '').toLowerCase()}`,
+                              targetSource: 'native'
+                            })
+                          }
+                          className="opacity-70 group-hover:opacity-100 hover:text-[#ff6b6b] inline-flex items-center gap-1 cursor-pointer transition-opacity"
+                          title="Report comment"
+                        >
+                          <Flag className="w-3 h-3" />
+                          <span>Report</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Replies if any */}
@@ -1198,6 +1837,18 @@ export const WatchView: React.FC<WatchViewProps> = ({
               : 'opacity-100 max-h-[5000px] scale-100 translate-y-0 lg:col-span-4 xl:col-span-4'
           }`}
         >
+            {/* Companion Sponsor Card (top of right rail — strictly outside video iframe) */}
+            {companionCampaign && canServeAds && formatEnabled.banner && (
+              <CompanionAdCard
+                campaign={companionCampaign}
+                onCtaClick={handleAdCtaClick}
+                onDismiss={() => {
+                  setCompanionCampaign(null);
+                  triggerToast('Sponsor card hidden');
+                }}
+              />
+            )}
+
             {/* Live Chat Box (if live stream) */}
             {video.isLive && (
               <div className="bg-[#181818] border border-[#272727] rounded-[16px] overflow-hidden flex flex-col h-[460px] shadow-lg">
@@ -1304,6 +1955,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
             </div>
 
             {/* Horizontal 'More like this' Carousel based on matching tags */}
+            {tagMatchedVideos.length > 0 && (
             <div className="bg-[#181818] border border-[#272727] rounded-[16px] p-3 space-y-2.5 shadow-md">
               {/* Carousel Header with Navigation Arrows */}
               <div className="flex items-center justify-between">
@@ -1373,6 +2025,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
                 ))}
               </div>
             </div>
+            )}
 
             {/* Up Next Filter Chips */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
@@ -1392,39 +2045,57 @@ export const WatchView: React.FC<WatchViewProps> = ({
 
             {/* Related Videos List */}
             <div className="space-y-3">
-              {relatedVideos.map((relVid) => (
-                <div
-                  key={relVid.id}
-                  onClick={() => onSelectVideo(relVid)}
-                  className="flex gap-2 group cursor-pointer hover:bg-[#1a1a1a] p-1.5 rounded-[12px] transition-colors"
-                >
-                  {/* Thumbnail 16:9 compact */}
-                  <div className="relative w-40 aspect-video rounded-[10px] overflow-hidden bg-[#222222] shrink-0 border border-[#272727]">
-                    <img
-                      src={relVid.thumbnail}
-                      alt={relVid.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[10px] font-mono text-white">
-                      {relVid.duration}
-                    </div>
-                  </div>
-
-                  {/* Info */}
-                  <div className="flex-1 min-w-0 pr-1">
-                    <h4 className="text-xs font-medium text-white line-clamp-2 leading-snug group-hover:text-[#2d98e1] transition-colors">
-                      {relVid.title}
-                    </h4>
-                    <div className="text-[11px] text-[#aaaaaa] mt-1 truncate">
-                      {relVid.channel.name}
-                    </div>
-                    <div className="text-[10px] text-[#937776]">
-                      {(relVid.views / 1000).toFixed(0)}K views • {relVid.uploadedAt}
-                    </div>
-                  </div>
+              {relatedVideos.length === 0 ? (
+                <div className="p-6 rounded-[16px] bg-[#181818] border border-[#272727] text-center space-y-3">
+                  <p className="text-sm font-semibold text-white">No other videos uploaded yet</p>
+                  <p className="text-xs text-[#aaaaaa]">
+                    Upload another video to populate Up Next recommendations.
+                  </p>
+                  {onOpenUpload && (
+                    <button
+                      type="button"
+                      onClick={onOpenUpload}
+                      className="px-4 py-2 rounded-full bg-[#ff0033] hover:bg-[#e1002d] text-white text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      Upload Video
+                    </button>
+                  )}
                 </div>
-              ))}
+              ) : (
+                relatedVideos.map((relVid) => (
+                  <div
+                    key={relVid.id}
+                    onClick={() => onSelectVideo(relVid)}
+                    className="flex gap-2 group cursor-pointer hover:bg-[#1a1a1a] p-1.5 rounded-[12px] transition-colors"
+                  >
+                    {/* Thumbnail 16:9 compact */}
+                    <div className="relative w-40 aspect-video rounded-[10px] overflow-hidden bg-[#222222] shrink-0 border border-[#272727]">
+                      <img
+                        src={relVid.thumbnail}
+                        alt={relVid.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[10px] font-mono text-white">
+                        {relVid.duration}
+                      </div>
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex-1 min-w-0 pr-1">
+                      <h4 className="text-xs font-medium text-white line-clamp-2 leading-snug group-hover:text-[#2d98e1] transition-colors">
+                        {relVid.title}
+                      </h4>
+                      <div className="text-[11px] text-[#aaaaaa] mt-1 truncate">
+                        {relVid.channel.name}
+                      </div>
+                      <div className="text-[10px] text-[#937776]">
+                        {relVid.views.toLocaleString()} views • {relVid.uploadedAt}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

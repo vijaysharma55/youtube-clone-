@@ -23,7 +23,9 @@ import {
   Play,
   Sparkles,
   Tv,
-  ExternalLink
+  ExternalLink,
+  ArrowLeft,
+  ShieldAlert
 } from 'lucide-react';
 import { CATEGORIES, Video } from '../data/mockData';
 import { UserAccount, AVAILABLE_LANGUAGES } from '../types/settings';
@@ -37,6 +39,7 @@ interface UploadVideoModalProps {
   onPublishVideo: (video: Video) => void;
   onWatchVideo: (video: Video) => void;
   onNotify: (message: string) => void;
+  blockedYoutubeIds?: string[];
 }
 
 const UPLOAD_CATEGORIES = CATEGORIES.filter(
@@ -83,11 +86,6 @@ const cleanTitleFromFilename = (name: string): string => {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 100);
-};
-
-const extractYouTubeId = (url: string): string | null => {
-  const m = url.match(/(?:v=|embed\/|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
-  return m ? m[1] : null;
 };
 
 const createFallbackThumbnail = (title: string): string => {
@@ -137,7 +135,8 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
   activeAccount,
   onPublishVideo,
   onWatchVideo,
-  onNotify
+  onNotify,
+  blockedYoutubeIds = []
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
@@ -145,15 +144,12 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
 
   const [step, setStep] = useState<UploadStep>('select');
   const [isDragging, setIsDragging] = useState(false);
-  const [showUrlImport, setShowUrlImport] = useState(false);
-  const [importUrl, setImportUrl] = useState('');
-  const [urlError, setUrlError] = useState<string | null>(null);
 
   // Source media info
   const [videoId, setVideoId] = useState('');
   const [videoSrc, setVideoSrc] = useState('');
-  const [youtubeId, setYoutubeId] = useState<string | undefined>(undefined);
   const [isLocalFile, setIsLocalFile] = useState(false);
+  const [isShort, setIsShort] = useState(false);
   const [fileName, setFileName] = useState('');
   const [fileSizeLabel, setFileSizeLabel] = useState('');
   const [resolutionLabel, setResolutionLabel] = useState('HD');
@@ -173,11 +169,13 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
   const [playlist, setPlaylist] = useState('None');
   const [madeForKids, setMadeForKids] = useState<boolean | null>(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
-  const [tags, setTags] = useState<string[]>(['youtube', 'upload']);
+  const [tags, setTags] = useState<string[]>(['wetube', 'upload']);
   const [tagInput, setTagInput] = useState('');
   const [category, setCategory] = useState(UPLOAD_CATEGORIES[0] || 'Tech & AI');
   const [language, setLanguage] = useState('English (US)');
   const [allowComments, setAllowComments] = useState(true);
+  const [includesPaidPromotion, setIncludesPaidPromotion] = useState(false);
+  const [paidPromotionBrand, setPaidPromotionBrand] = useState('');
 
   // Video elements
   const [subtitlesFile, setSubtitlesFile] = useState<string | null>(null);
@@ -214,13 +212,10 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
 
     setStep('select');
     setIsDragging(false);
-    setShowUrlImport(false);
-    setImportUrl('');
-    setUrlError(null);
     setVideoId('');
     setVideoSrc('');
-    setYoutubeId(undefined);
     setIsLocalFile(false);
+    setIsShort(false);
     setFileName('');
     setFileSizeLabel('');
     setResolutionLabel('HD');
@@ -236,11 +231,13 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
     setPlaylist('None');
     setMadeForKids(false);
     setShowMoreOptions(false);
-    setTags(['youtube', 'upload']);
+    setTags(['wetube', 'upload']);
     setTagInput('');
     setCategory(UPLOAD_CATEGORIES[0] || 'Tech & AI');
     setLanguage('English (US)');
     setAllowComments(true);
+    setIncludesPaidPromotion(false);
+    setPaidPromotionBrand('');
     setSubtitlesFile(null);
     setHasEndScreen(false);
     setHasCards(false);
@@ -256,7 +253,7 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
     onClose();
   };
 
-  // Realistic upload / processing / checks progress timer
+  // Realistic upload / processing / checks progress timer (local file wizard only)
   useEffect(() => {
     if (!isOpen || step === 'select' || step === 'published') return;
     if (processingState === 'done') return;
@@ -324,6 +321,9 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
       const dur = Number.isFinite(probe.duration) ? probe.duration : 0;
       setDurationSeconds(dur);
       if (probe.videoWidth && probe.videoHeight) {
+        if (probe.videoHeight > probe.videoWidth) {
+          setIsShort(true);
+        }
         if (probe.videoHeight >= 2160) setResolutionLabel('4K');
         else if (probe.videoHeight >= 1440) setResolutionLabel('1440p');
         else if (probe.videoHeight >= 1080) setResolutionLabel('1080p HD');
@@ -400,8 +400,8 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
 
     setVideoId(newId);
     setVideoSrc(objectUrl);
-    setYoutubeId(undefined);
     setIsLocalFile(true);
+    setIsShort(false);
     setFileName(file.name);
     setFileSizeLabel(formatFileSize(file.size));
     setTitle(cleanTitle);
@@ -412,52 +412,17 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
     const fb = createFallbackThumbnail(cleanTitle);
     setSelectedThumbnail(fb);
     extractFramesFromVideo(objectUrl, cleanTitle);
-  };
 
-  const handleImportUrl = () => {
-    const trimmed = importUrl.trim();
-    if (!trimmed) {
-      setUrlError('Paste a valid YouTube or direct MP4/WebM URL.');
-      return;
+    // If the file is compact (<= 2MB), also convert to data URL so it survives browser refreshes in localStorage
+    if (file.size <= 2 * 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string' && reader.result.startsWith('data:video/')) {
+          setVideoSrc(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
     }
-
-    const yt = extractYouTubeId(trimmed);
-    const isDirect = /^https?:\/\/.+\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(trimmed);
-
-    if (!yt && !isDirect) {
-      setUrlError('Enter a valid YouTube link or direct .mp4 / .webm video URL.');
-      return;
-    }
-
-    setUrlError(null);
-    const newId = `import-${Date.now()}`;
-    setVideoId(newId);
-    setVideoSrc(trimmed);
-    setYoutubeId(yt || undefined);
-    setIsLocalFile(isDirect);
-    setFileName(yt ? `youtube-${yt}.mp4` : trimmed.split('/').pop()?.split('?')[0] || 'linked-video.mp4');
-    setFileSizeLabel(yt ? 'YouTube Stream' : 'External Video');
-    setResolutionLabel('1080p HD');
-    setTitle(yt ? 'My New Imported Video' : cleanTitleFromFilename(trimmed.split('/').pop()?.split('?')[0] || 'My Video'));
-    setDurationSeconds(yt ? 240 : 120);
-
-    if (yt) {
-      const thumbs = [
-        `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`,
-        `https://i.ytimg.com/vi/${yt}/mqdefault.jpg`,
-        `https://i.ytimg.com/vi/${yt}/sddefault.jpg`
-      ];
-      setAutoThumbnails(thumbs);
-      setSelectedThumbnail(thumbs[0]);
-    } else {
-      const fb = createFallbackThumbnail('External Video');
-      setAutoThumbnails([fb]);
-      setSelectedThumbnail(fb);
-    }
-
-    setUploadProgress(22);
-    setProcessingState('uploading');
-    setStep('details');
   };
 
   const handleCustomThumbnailUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -494,10 +459,13 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
     setTagInput('');
   };
 
-  const fakeShareLink = `https://youtu.be/${(youtubeId || videoId.slice(-11)).padEnd(11, 'x')}`;
+  const weTubeShareLink =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}?v=${videoId || 'upload'}`
+      : `?v=${videoId || 'upload'}`;
 
   const handleCopyLink = () => {
-    navigator.clipboard?.writeText(fakeShareLink).catch(() => {});
+    navigator.clipboard?.writeText(weTubeShareLink).catch(() => {});
     setCopiedLink(true);
     onNotify('Video link copied to clipboard');
     window.setTimeout(() => setCopiedLink(false), 2000);
@@ -517,7 +485,6 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
 
     const newVideo: Video = {
       id: videoId || `upload-${Date.now()}`,
-      youtubeId,
       title: title.trim(),
       description:
         description.trim() ||
@@ -542,7 +509,9 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
       dislikes: 0,
       commentsCount: 0,
       tags: tags.length > 0 ? tags : [category.toLowerCase()],
+      isShort,
       isLocalUpload: isLocalFile,
+      source: 'native',
       visibility: finalVisibility,
       scheduledAt: visibilityMode === 'schedule' ? `${scheduleDate} ${scheduleTime}` : undefined,
       madeForKids: Boolean(madeForKids),
@@ -554,7 +523,9 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
       isPremiere: visibilityMode === 'public' && isPremiere,
       hasSubtitles: Boolean(subtitlesFile),
       hasEndScreen,
-      hasCards
+      hasCards,
+      includesPaidPromotion,
+      paidPromotionBrand: includesPaidPromotion ? paidPromotionBrand.trim() || undefined : undefined
     };
 
     if (currentBlobUrlRef.current) {
@@ -591,7 +562,7 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3e3e3e] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <h2 className="text-[20px] font-semibold text-white truncate">
+            <h2 className="text-[18px] sm:text-[20px] font-semibold text-white truncate">
               {step === 'select'
                 ? 'Upload videos'
                 : step === 'published'
@@ -702,59 +673,15 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
               Your videos will be private until you publish them.
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-6 flex items-center justify-center w-full max-w-xs">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-6 py-2.5 rounded-full bg-white hover:bg-[#e5e5e5] text-[#0f0f0f] text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full min-h-[44px] px-6 py-2.5 rounded-full bg-[#ff0033] hover:bg-[#e1002d] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
                 Select files
               </button>
-              <button
-                type="button"
-                onClick={() => setShowUrlImport((prev) => !prev)}
-                className="px-4 py-2.5 rounded-full bg-[#3a3a3a] hover:bg-[#4a4a4a] text-white text-sm font-medium flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <Link2 className="w-4 h-4" />
-                <span>Import from URL</span>
-              </button>
             </div>
-
-            {showUrlImport && (
-              <div className="mt-5 w-full max-w-md bg-[#1f1f1f] border border-[#3e3e3e] rounded-xl p-4 text-left space-y-2.5">
-                <label className="text-xs font-medium text-[#cccccc]">
-                  YouTube link or direct MP4 / WebM URL
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={importUrl}
-                    onChange={(e) => {
-                      setImportUrl(e.target.value);
-                      setUrlError(null);
-                    }}
-                    placeholder="https://youtube.com/watch?v=... or .mp4"
-                    className="flex-1 bg-[#121212] border border-[#3e3e3e] focus:border-[#3ea6ff] rounded-lg px-3 py-2 text-xs text-white outline-none"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleImportUrl();
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleImportUrl}
-                    className="px-4 py-2 rounded-lg bg-[#3ea6ff] hover:bg-[#65b8ff] text-[#0f0f0f] text-xs font-semibold cursor-pointer"
-                  >
-                    Continue
-                  </button>
-                </div>
-                {urlError && (
-                  <p className="text-[11px] text-[#ff6b6b] flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    {urlError}
-                  </p>
-                )}
-              </div>
-            )}
 
             <p className="text-[11px] text-[#8a8a8a] max-w-lg mt-12 leading-relaxed">
               By submitting your videos to Wetube, you acknowledge that you agree to Wetube&apos;s{' '}
@@ -1012,6 +939,52 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
                             </div>
                           </label>
                         </div>
+                      </div>
+
+                      {/* Format: Publish as Short */}
+                      <div className="p-3.5 rounded-lg bg-[#1f1f1f] border border-[#3e3e3e]">
+                        <label className="flex items-start gap-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isShort}
+                            onChange={(e) => setIsShort(e.target.checked)}
+                            className="mt-0.5 w-4 h-4 accent-[#ff0033]"
+                          />
+                          <div>
+                            <div className="text-sm font-medium text-white">Upload as a WeTube Short</div>
+                            <div className="text-[11px] text-[#aaaaaa]">
+                              Publish this upload to the Shorts vertical feed and channel Shorts tab.
+                            </div>
+                          </div>
+                        </label>
+                      </div>
+
+                      {/* Paid Promotion Disclosure */}
+                      <div className="p-3.5 rounded-lg bg-[#1f1f1f] border border-[#3e3e3e] space-y-2.5">
+                        <label className="flex items-start gap-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={includesPaidPromotion}
+                            onChange={(e) => setIncludesPaidPromotion(e.target.checked)}
+                            className="mt-0.5 w-4 h-4 accent-[#3ea6ff]"
+                          />
+                          <div>
+                            <div className="text-sm font-medium text-white">Includes paid promotion</div>
+                            <div className="text-[11px] text-[#aaaaaa]">
+                              Displays a disclosure badge on the Watch page for the first 10 seconds and inside the description.
+                            </div>
+                          </div>
+                        </label>
+                        {includesPaidPromotion && (
+                          <input
+                            type="text"
+                            value={paidPromotionBrand}
+                            maxLength={60}
+                            onChange={(e) => setPaidPromotionBrand(e.target.value)}
+                            placeholder="Sponsor or brand name (optional)"
+                            className="w-full sm:w-80 bg-[#121212] border border-[#3e3e3e] focus:border-[#3ea6ff] rounded-lg px-3 py-2 text-xs text-white outline-none"
+                          />
+                        )}
                       </div>
 
                       {/* Show more toggle */}
@@ -1463,15 +1436,7 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
                 <div className="lg:col-span-4 space-y-4">
                   <div className="rounded-xl overflow-hidden bg-[#1f1f1f] border border-[#3e3e3e] lg:sticky lg:top-0">
                     <div className="aspect-video bg-black relative">
-                      {youtubeId ? (
-                        <iframe
-                          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&modestbranding=1`}
-                          title="Preview"
-                          className="w-full h-full border-0"
-                          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowFullScreen
-                        />
-                      ) : isLocalFile && videoSrc ? (
+                      {isLocalFile && videoSrc ? (
                         <video
                           src={videoSrc}
                           poster={selectedThumbnail}
@@ -1496,7 +1461,7 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
                         <div className="min-w-0">
                           <div className="text-[11px] text-[#aaaaaa]">Video link</div>
                           <div className="text-xs text-[#3ea6ff] truncate font-medium">
-                            {fakeShareLink}
+                            {weTubeShareLink}
                           </div>
                         </div>
                         <button
@@ -1639,15 +1604,15 @@ export const UploadVideoModal: React.FC<UploadVideoModalProps> = ({
                 <div className="text-sm font-semibold text-white line-clamp-2">
                   {publishedVideo.title}
                 </div>
-                <div className="text-[11px] text-[#aaaaaa] capitalize flex items-center gap-1.5">
+                <div className="text-[11px] text-[#aaaaaa] capitalize flex flex-wrap items-center gap-1.5">
                   <Film className="w-3.5 h-3.5" />
-                  {publishedVideo.visibility} • {publishedVideo.category}
+                  <span>{publishedVideo.visibility} • {publishedVideo.category}</span>
                 </div>
               </div>
             </div>
 
             <div className="w-full max-w-md bg-[#1f1f1f] border border-[#3e3e3e] rounded-lg px-3 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs text-[#3ea6ff] truncate">{fakeShareLink}</span>
+              <span className="text-xs text-[#3ea6ff] truncate">{weTubeShareLink}</span>
               <button
                 type="button"
                 onClick={handleCopyLink}

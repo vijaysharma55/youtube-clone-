@@ -48,7 +48,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   const [visibility, setVisibility] = useState<'public' | 'unlisted' | 'private'>('public');
   const [showKey, setShowKey] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
-  const [streamKey] = useState('yt-live-8f2a-41c9-b07e-studio');
+  const [streamKey] = useState('wt-live-8f2a-41c9-b07e-studio');
 
   const stopMedia = () => {
     if (streamRef.current) {
